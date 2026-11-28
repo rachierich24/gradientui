@@ -3,6 +3,7 @@
 // Sends contact form submission to hello@unifiednexgrade.com via Resend REST API.
 
 import { NextResponse } from 'next/server';
+import { escapeHtml } from '@/lib/escape-html';
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
 const TO = 'hello@unifiednexgrade.com';
@@ -90,13 +91,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: true });
-}
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
