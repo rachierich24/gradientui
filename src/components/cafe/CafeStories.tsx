@@ -226,7 +226,9 @@ function StoryCard({ s, i, away, onOpen }: { s: Story; i: number; away: boolean;
   // while its story is out the card is hidden (the ghost stands in for it), and it comes back unhovered
   useEffect(() => { if (away) setHover(false); }, [away]);
   return (
-    <div className={`cst-card${hover ? ' is-hover' : ''}${away ? ' is-away' : ''}`} data-card={i} style={{ '--x': L.x, '--y': L.y, zIndex: 10 + i } as CSSProperties}>
+    // --tilt: on phones, how far it leans while it's off to the side of the swiped row (half its desktop tilt)
+    <div className={`cst-card${hover ? ' is-hover' : ''}${away ? ' is-away' : ''}`} data-card={i}
+      style={{ '--x': L.x, '--y': L.y, '--tilt': `${L.rot / 2}deg`, zIndex: 10 + i } as CSSProperties}>
       <button type="button" className="cst-card-tilt" aria-label={`Read ${s.name}’s story: ${s.title}`}
         onMouseEnter={() => { setHover(true); prefetch(s.banner); }} onMouseLeave={() => setHover(false)}
         onFocus={() => { setHover(true); prefetch(s.banner); }} onBlur={() => setHover(false)}
@@ -250,6 +252,29 @@ function StoryCard({ s, i, away, onOpen }: { s: Story; i: number; away: boolean;
   );
 }
 
+// the number in the line under the headline: it counts up (1.2 s) when it comes into view (straight to the total with
+// reduced motion). Its own component, so the count re-renders only itself, not the section and its cards.
+function Count() {
+  const ref = useRef<HTMLElement>(null);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setN(COUNT_TO); return; }
+      const t0 = performance.now();
+      const tick = (t: number) => { const k = Math.min(1, (t - t0) / 1200); setN(Math.round(easeOut3(k) * COUNT_TO)); if (k < 1) raf = requestAnimationFrame(tick); };
+      raf = requestAnimationFrame(tick);
+    }, { rootMargin: '0px 0px -15% 0px' });
+    io.observe(el);
+    return () => { io.disconnect(); cancelAnimationFrame(raf); };
+  }, []);
+  return <b ref={ref}>{n >= COUNT_TO ? `${COUNT_TO}+` : n}</b>;
+}
+
 function PanelCard({ p }: { p: Panel }) {
   return (
     <div className="cst-mock">
@@ -259,7 +284,8 @@ function PanelCard({ p }: { p: Panel }) {
           <li key={item}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={IMG + img} alt="" />
-            <span><b>{item} · {qty}</b><small>{who}</small></span>
+            {/* (no-break spaces: on a phone the line wraps, and "12 L" shouldn't break in two) */}
+            <span><b>{item}{'\u00A0'}· {qty.replace(/ /g, '\u00A0')}</b><small>{who}</small></span>
             <em>{when}</em>
           </li>
         ))}</ul>
@@ -392,8 +418,6 @@ export function CafeStories() {
   const storiesRef = useRef<HTMLElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
-  const lineRef = useRef<HTMLParagraphElement>(null);
-  const [count, setCount] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
   const [closing, setClosing] = useState(false);   // the plain fade out (reduced motion, or the card's out of sight)
   const [morphed, setMorphed] = useState(false);   // the open sheet arrived by morphing out of its card
@@ -411,36 +435,42 @@ export function CafeStories() {
     if (i >= 0) { setOpen(i); document.documentElement.classList.add('cst-story-open'); }
   }, []);
 
-  // the number counts up when its line comes into view (straight to the total with reduced motion)
+  // phones: the cards are a row you swipe, and the dots under it follow the card in the middle (the one at least 90%
+  // in view: two never are at once)
+  const [shown, setShown] = useState(0);
   useEffect(() => {
-    const line = lineRef.current;
-    if (!line) return;
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
-      io.disconnect();
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setCount(COUNT_TO); return; }
-      const t0 = performance.now();
-      const tick = (t: number) => { const k = Math.min(1, (t - t0) / 1200); setCount(Math.round(easeOut3(k) * COUNT_TO)); if (k < 1) requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
-    }, { rootMargin: '0px 0px -15% 0px' });
-    io.observe(line);
-    return () => io.disconnect();
+    const row = panelRef.current?.querySelector<HTMLElement>('.cst-cards');
+    if (!row) return;
+    const narrow = window.matchMedia('(max-width: 768px)');
+    let io: IntersectionObserver | null = null;
+    const setup = () => {
+      io?.disconnect();
+      io = null;
+      if (!narrow.matches) return;
+      io = new IntersectionObserver((entries) => {
+        for (const e of entries) if (e.isIntersecting) setShown(Number((e.target as HTMLElement).dataset.card));
+      }, { root: row, threshold: 0.9 });
+      row.querySelectorAll('.cst-card').forEach((c) => io!.observe(c));
+    };
+    setup();
+    narrow.addEventListener('change', setup);
+    return () => { io?.disconnect(); narrow.removeEventListener('change', setup); };
   }, []);
 
   // the cards' flight: one frame loop, running only while the section is on screen
   useEffect(() => {
     const st = storiesRef.current, panel = panelRef.current;
     if (!st || !panel) return;
+    // (still: the cards are laid out by CSS, so the loop doesn't run at all)
     const still = window.matchMedia('(max-width: 768px), (prefers-reduced-motion: reduce)');
     const cards = [...panel.querySelectorAll<HTMLElement>('.cst-card')];
     let raf = 0, last = 0, seen = false, sP = -1;
     const frame = (t: number) => {
       raf = 0;
-      if (!seen) return;
+      if (!seen || still.matches) return;
       raf = requestAnimationFrame(frame);
       const dt = last ? Math.min(64, t - last) : 16.7;
       last = t;
-      if (still.matches) return;
       // read everything first
       const vh = window.innerHeight, sTop = st.getBoundingClientRect().top, sH = st.offsetHeight, pw = panel.clientWidth, ph = panel.clientHeight;
       // a light smoothing on top of the scroll
@@ -460,12 +490,20 @@ export function CafeStories() {
         el.style.visibility = l > 0 ? 'visible' : 'hidden';
       });
     };
-    const io = new IntersectionObserver(([e]) => {
-      seen = e.isIntersecting;
-      if (seen && !raf) { last = 0; raf = requestAnimationFrame(frame); }
-    }, { rootMargin: '50% 0px 50% 0px' });
+    const kick = () => { if (seen && !still.matches && !raf) { last = 0; raf = requestAnimationFrame(frame); } };
+    // the screen became narrow (or motion was turned off): clear what the loop wrote, so CSS lays the cards out
+    const onMedia = () => {
+      if (still.matches) {
+        if (headRef.current) headRef.current.style.opacity = '';
+        cards.forEach((el) => { el.style.transform = el.style.opacity = el.style.visibility = ''; el.style.removeProperty('--rot'); });
+        sP = -1;
+      }
+      kick();
+    };
+    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; kick(); }, { rootMargin: '50% 0px 50% 0px' });
     io.observe(st);
-    return () => { io.disconnect(); cancelAnimationFrame(raf); };
+    still.addEventListener('change', onMedia);
+    return () => { io.disconnect(); still.removeEventListener('change', onMedia); cancelAnimationFrame(raf); };
   }, []);
 
   // the card grows into its story (see makeGhost): the ghost takes the card's place, the card hides, and the section
@@ -565,10 +603,14 @@ export function CafeStories() {
         <div className="cst-panel" ref={panelRef}>
           <div className="cst-head" ref={headRef}>
             <h2 id="cst-h">Stories of<br />cafés.</h2>
-            <p ref={lineRef}>We’ve already helped <b>{count >= COUNT_TO ? `${COUNT_TO}+` : count}</b> cafés stop chasing suppliers, run out less, and keep their books straight.</p>
+            <p>We’ve already helped <Count /> cafés stop chasing suppliers, run out less, and keep their books straight.</p>
           </div>
           <div className="cst-cards">
             {STORIES.map((s, i) => <StoryCard key={s.slug} s={s} i={i} away={away === i} onOpen={openStory} />)}
+          </div>
+          {/* phones only (cafe-stories.css): which of the four is in the middle of the row */}
+          <div className="cst-dots" aria-hidden="true">
+            {STORIES.map((s, i) => <i key={s.slug} className={i === shown ? 'is-on' : undefined} />)}
           </div>
         </div>
       </section>

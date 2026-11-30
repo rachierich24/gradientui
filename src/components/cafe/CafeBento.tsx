@@ -88,9 +88,11 @@ const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const AVATARS = ['/landing/spotlight/barista-oat-carton.jpg', '/landing/spotlight/arabica-coffee-bag.jpg', '/landing/spotlight/croissant-bakery.jpg'];
 const canHover = () => typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-// the cursor's light and red edge (the supplier bento's "Magic Card")
+// the cursor's light and red edge (the supplier bento's "Magic Card"). A mouse only: a finger dragging the page
+// over a card would otherwise measure it on every move, and the light only shows on hover anyway.
 function useGlow() {
   return (e: PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'mouse') return;
     const el = e.currentTarget, r = el.getBoundingClientRect();
     el.style.setProperty('--cbx-mx', `${e.clientX - r.left}px`);
     el.style.setProperty('--cbx-my', `${e.clientY - r.top}px`);
@@ -101,7 +103,9 @@ function WideCard({ def, reduce, paused, onExpand }: { def: CardDef; reduce: boo
   const [ref, onScreen] = useOnScreen<HTMLElement>();
   const live = onScreen && !reduce && !paused;
   return (
-    <motion.article ref={ref} layoutId={`cbx-${def.id}`} className={`cbx-card cbx-wide cbx-${def.id}`} style={{ borderRadius: 24 }} aria-label={`${def.title} ${def.muted}`}>
+    // [data-off]: off screen, its CSS loops wait (cafe.css)
+    <motion.article ref={ref} layoutId={`cbx-${def.id}`} className={`cbx-card cbx-wide cbx-${def.id}`} style={{ borderRadius: 24 }} aria-label={`${def.title} ${def.muted}`}
+      data-off={onScreen ? undefined : ''}>
       {/* Shopify's row of AI-channel logos, as the things a café runs out of */}
       {def.id === 'stock' && (
         <div className="cbx-avs" aria-hidden="true">
@@ -130,7 +134,7 @@ function TileCard({ def, reduce, paused, hoverable, hover, wide, onHover, onExpa
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') onHover(true); }}
       onPointerLeave={() => onHover(false)}>
       <motion.article ref={ref} layoutId={`cbx-${def.id}`} className={`cbx-card cbx-tile cbx-${def.id}`} style={{ borderRadius: 20 }}
-        aria-label={`${def.title} ${def.muted}`} onPointerMove={glow}>
+        aria-label={`${def.title} ${def.muted}`} onPointerMove={glow} data-off={onScreen ? undefined : ''}>
         <span className="cbx-glow" aria-hidden="true" />
         {def.id !== 'price' && <Rings className={`cbx-rings-${def.id === 'verified' ? 'left' : 'right'}`} />}
         <button type="button" className="cbx-arrow" onClick={onExpand} aria-label={`More: ${def.title} ${def.muted}`} aria-haspopup="dialog">{ARROW}</button>
@@ -219,15 +223,15 @@ export function CafeBento() {
   useEffect(() => {
     const zs = zoomRef.current, veil = veilRef.current, wrap = zcardRef.current, wash = washRef.current, logo = logoRef.current;
     if (!zs || !veil || !wrap || !wash || !logo) return;
+    // (still: the card simply sits in the flow, so the loop doesn't run at all)
     const still = window.matchMedia('(max-width: 900px), (prefers-reduced-motion: reduce)');
     let raf = 0, last = 0, seen = false, zN = -1, zF = -1;
     const frame = (t: number) => {
       raf = 0;
-      if (!seen) return;
+      if (!seen || still.matches) return;
       raf = requestAnimationFrame(frame);
       const dt = last ? Math.min(64, t - last) : 16.7;
       last = t;
-      if (still.matches) return;
       // read
       const vw = window.innerWidth, vh = window.innerHeight;
       const top = zs.getBoundingClientRect().top, zh = zs.offsetHeight, W = wrap.offsetWidth, H = wrap.offsetHeight;
@@ -253,12 +257,23 @@ export function CafeBento() {
       logo.style.width = logo.style.height = `${(LOGO_PX * s).toFixed(1)}px`;
       logo.style.opacity = (1 - zF).toFixed(3);
     };
-    const io = new IntersectionObserver(([e]) => {
-      seen = e.isIntersecting;
-      if (seen && !raf) { last = 0; raf = requestAnimationFrame(frame); }
-    }, { rootMargin: '50% 0px 50% 0px' });
+    const kick = () => { if (seen && !still.matches && !raf) { last = 0; raf = requestAnimationFrame(frame); } };
+    // the screen became narrow (or motion was turned off) mid-zoom: clear what the zoom wrote, so the card is whole
+    const onMedia = () => {
+      if (still.matches) {
+        wrap.style.transform = '';
+        wrap.style.removeProperty('--zf');
+        wrap.classList.remove('is-zooming');
+        wash.style.opacity = veil.style.opacity = '';
+        logo.style.top = logo.style.width = logo.style.height = logo.style.opacity = '';
+        zN = zF = -1;
+      }
+      kick();
+    };
+    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; kick(); }, { rootMargin: '50% 0px 50% 0px' });
     io.observe(zs);
-    return () => { io.disconnect(); cancelAnimationFrame(raf); };
+    still.addEventListener('change', onMedia);
+    return () => { io.disconnect(); still.removeEventListener('change', onMedia); cancelAnimationFrame(raf); };
   }, []);
   // the server can't know the visitor's motion setting, so the first render matches it and still frames swap in after
   const reduce = mounted && prefersReduced;

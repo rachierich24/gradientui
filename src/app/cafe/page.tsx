@@ -1,6 +1,6 @@
 'use client';
 
-import { CafeNavbar, CafeHero, CafeFeatures, CafeBento, CafeStories, CafeIntegrations, CafeCta } from '@/components/cafe';
+import { CafeNavbar, CafeHero, CafeFeatures, CafeBento, CafeStories, CafeIntegrations, CafeCta, CafeMotionGate } from '@/components/cafe';
 import { openContactSalesModal } from '@/components/ContactSalesModal';
 import { G365Footer } from '@/components/landing/G365';
 
@@ -35,6 +35,9 @@ export default function CafePortalPage() {
 
       {/* a faint film grain over the whole page */}
       <div className="cafe-grain" aria-hidden="true" />
+
+      {/* pauses the decorative loops of whatever is off screen (last, so the sections are all in the DOM) */}
+      <CafeMotionGate />
     </>
   );
 }

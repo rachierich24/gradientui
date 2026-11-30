@@ -5,3 +5,4 @@ export { CafeBento } from './CafeBento';
 export { CafeStories } from './CafeStories';
 export { CafeIntegrations } from './CafeIntegrations';
 export { CafeCta } from './CafeCta';
+export { CafeMotionGate } from './CafeMotionGate';

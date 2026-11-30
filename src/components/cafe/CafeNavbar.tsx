@@ -26,29 +26,33 @@ export function CafeNavbar({ onStart }: { onStart: () => void }) {
   const [hover, setHover] = useState(false);
   const [section, setSection] = useState('');
 
+  // Both are watched (IntersectionObserver) rather than measured on every scroll event: measuring forced a layout
+  // per event, the page's biggest cost while scrolling on a phone.
   useEffect(() => {
     let past = false, timer = 0;
-    const onScroll = () => {
-      const hero = document.getElementById('cafe-hero');
-      const now = window.scrollY > (hero ? hero.offsetHeight : window.innerHeight);
-      if (now !== past) {
-        past = now;
-        setOpen(false);
-        clearTimeout(timer);
-        timer = window.setTimeout(() => { setPastHero(now); setOpen(true); }, 500);
-      }
-      let inView = '';
-      for (const id of ['features', 'stories', 'integrations']) {
-        const el = document.getElementById(id);
-        if (!el) continue;
-        const r = el.getBoundingClientRect();
-        if (r.top <= window.innerHeight * 0.4 && r.bottom > window.innerHeight * 0.3) inView = id;
-      }
-      setSection(inView);
+    const flip = (now: boolean) => {
+      if (now === past) return;
+      past = now;
+      setOpen(false);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => { setPastHero(now); setOpen(true); }, 500);
     };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => { window.removeEventListener('scroll', onScroll); clearTimeout(timer); };
+    // past the hero: its bottom has gone above the top of the screen
+    const hero = document.getElementById('cafe-hero');
+    const heroIo = new IntersectionObserver(([e]) => flip(!e.isIntersecting && e.boundingClientRect.bottom <= 0));
+    if (hero) heroIo.observe(hero);
+    // the section in the band 30–40% of the way down the screen (the last of them, if two are)
+    const ids = ['features', 'stories', 'integrations'];
+    const inBand = new Set<string>();
+    const secIo = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) inBand.add(e.target.id);
+        else inBand.delete(e.target.id);
+      }
+      setSection(ids.reduce((now, id) => (inBand.has(id) ? id : now), ''));
+    }, { rootMargin: '-30% 0px -60% 0px' });
+    ids.forEach((id) => { const el = document.getElementById(id); if (el) secIo.observe(el); });
+    return () => { heroIo.disconnect(); secIo.disconnect(); clearTimeout(timer); };
   }, []);
 
   const links = pastHero ? PAGE_LINKS : HERO_LINKS;

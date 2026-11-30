@@ -101,21 +101,25 @@ export function CafeFeatures() {
     return () => { mo?.disconnect(); ioTop.disconnect(); ioCopy.disconnect(); clearTimeout(timer); };
   }, []);
 
-  // depth: a gentle drift with the scroll (--sp)
+  // depth: a gentle drift with the scroll (--sp). Only while the section is on screen or nearly (past that the value
+  // has reached its clamp anyway), and written only when it changes.
   useEffect(() => {
     const sec = secRef.current;
     if (!sec || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let raf = 0;
+    let raf = 0, near = false, sp = '';
     const update = () => {
       raf = 0;
       const top = sec.getBoundingClientRect().top, vh = window.innerHeight;
-      sec.style.setProperty('--sp', Math.max(-1.5, Math.min(1, (top - vh * .75) / vh)).toFixed(4));
+      const v = Math.max(-1.5, Math.min(1, (top - vh * .75) / vh)).toFixed(4);
+      if (v !== sp) { sp = v; sec.style.setProperty('--sp', v); }
     };
-    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    const onScroll = () => { if (near && !raf) raf = requestAnimationFrame(update); };
+    const io = new IntersectionObserver(([e]) => { near = e.isIntersecting; onScroll(); }, { rootMargin: '50% 0px' });
+    io.observe(sec);
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
+    return () => { cancelAnimationFrame(raf); io.disconnect(); window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
   }, []);
 
   // the routes are drawn in the section's own pixels, so they meet the card exactly at any width
