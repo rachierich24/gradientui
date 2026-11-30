@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence, useScroll, useTransform, useSpring } from 'framer-motion';
+import { motion, AnimatePresence, useScroll, useTransform, useSpring, type MotionValue } from 'framer-motion';
 import { DemandStrata3D, CafeDiscovery3D, OrderVelocity3D } from './Moat3DArtwork';
 
 interface CapabilityPillar {
@@ -56,8 +56,62 @@ const PILLARS: CapabilityPillar[] = [
   },
 ];
 
+const SPRING = { stiffness: 130, damping: 26, mass: 0.25, restDelta: 0.0001 };
+
 export function BrandMoat() {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  // A phone stacks the three cards, and each plays its own entrance as it scrolls in (numeral, then the card over
+  // it), tied to the scroll in CSS (brand-moat.css) with no script per scroll. Side by side, the grid's scroll
+  // progress drives them in turn (MoatGrid): it's only mounted there, so a phone never measures it on every scroll.
+  const [stacked, setStacked] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 760px)');
+    const sync = () => setStacked(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  return (
+    <section className="bmoat-section" id="capabilities" aria-labelledby="bmoat-title">
+      <div className="bmoat-bg-glow" aria-hidden="true" />
+
+      <div className="bmoat-container">
+        {/* Editorial Section Header: The 3 Pillars of Brand Growth */}
+        <div className="bmoat-header">
+          <div className="bmoat-eyebrow">
+            <span className="bmoat-eyebrow-line" aria-hidden="true" />
+            <span>THE THREE PILLARS</span>
+          </div>
+          <h2 id="bmoat-title" className="bmoat-title">
+            Built for brands selling into<br className="bmoat-br" />{' '}
+            India&apos;s café economy.
+          </h2>
+          <p className="bmoat-sub">
+            Three interconnected capabilities that replace blind cold outreach and speculative production with verified demand telemetry, structured sampling flights, and automated reorders.
+          </p>
+          <p className="bmoat-sample">Sample figures · names are illustrative</p>
+        </div>
+
+        {/* 3-Column Cards Grid with Layered Background Numerals */}
+        {stacked ? (
+          <div className="bmoat-grid">
+            {PILLARS.map((card, idx) => (
+              <PillarCard key={card.id} card={card} idx={idx} isHovered={hoveredIdx === idx} onHover={(on) => setHoveredIdx(on ? idx : null)} />
+            ))}
+          </div>
+        ) : (
+          <MoatGrid hoveredIdx={hoveredIdx} onHover={setHoveredIdx} />
+        )}
+      </div>
+    </section>
+  );
+}
+
+// The cards side by side: the grid's scroll progress reveals the numerals one by one, then brings the cards up over
+// them in turn.
+function MoatGrid({ hoveredIdx, onHover }: { hoveredIdx: number | null; onHover: (i: number | null) => void }) {
   const gridRef = useRef<HTMLDivElement>(null);
 
   // Scroll progress tracked directly against the cards grid
@@ -67,12 +121,7 @@ export function BrandMoat() {
   });
 
   // Spring smoothing for organic, fluid response on wheel ticks and touch
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 130,
-    damping: 26,
-    mass: 0.25,
-    restDelta: 0.0001,
-  });
+  const smoothProgress = useSpring(scrollYProgress, SPRING);
 
   // ── Phase 1: 01, 02, 03 numerals reveal ONE BY ONE ──────────────────────────
   const num0Opacity = useTransform(smoothProgress, [0.04, 0.18], [0, 1]);
@@ -109,44 +158,60 @@ export function BrandMoat() {
   ];
 
   return (
-    <section className="bmoat-section" id="capabilities" aria-labelledby="bmoat-title">
-      <div className="bmoat-bg-glow" aria-hidden="true" />
+    <div className="bmoat-grid" ref={gridRef}>
+      {PILLARS.map((card, idx) => (
+        <PillarCard
+          key={card.id}
+          card={card}
+          idx={idx}
+          num={numTransforms[idx]}
+          rise={cardTransforms[idx]}
+          isHovered={hoveredIdx === idx}
+          onHover={(on) => onHover(on ? idx : null)}
+        />
+      ))}
+    </div>
+  );
+}
 
-      <div className="bmoat-container">
-        {/* Editorial Section Header: The 3 Pillars of Brand Growth */}
-        <div className="bmoat-header">
-          <div className="bmoat-eyebrow">
-            <span className="bmoat-eyebrow-line" aria-hidden="true" />
-            <span>THE THREE PILLARS</span>
-          </div>
-          <h2 id="bmoat-title" className="bmoat-title">
-            Built for brands selling into<br />
-            India&apos;s café economy.
-          </h2>
-          <p className="bmoat-sub">
-            Three interconnected capabilities that replace blind cold outreach and speculative production with verified demand telemetry, structured sampling flights, and automated reorders.
-          </p>
-          <p className="bmoat-sample">Sample figures · names are illustrative</p>
-        </div>
+type NumMotion = { opacity: MotionValue<number>; y: MotionValue<number>; scale: MotionValue<number> };
+type RiseMotion = { y: MotionValue<number>; opacity: MotionValue<number> };
 
-        {/* 3-Column Cards Grid with Layered Background Numerals */}
-        <div className="bmoat-grid" ref={gridRef}>
-          {PILLARS.map((card, idx) => {
-            const isHovered = hoveredIdx === idx;
-            const numT = numTransforms[idx];
-            const cardT = cardTransforms[idx];
+// One pillar: its numeral and its card. Side by side they move on the grid's progress (num, rise); stacked (a phone)
+// they're plain, and brand-moat.css ties their entrance to the scroll.
+function PillarCard({ card, idx, num, rise, isHovered, onHover }: {
+  card: CapabilityPillar; idx: number; num?: NumMotion; rise?: RiseMotion; isHovered: boolean; onHover: (on: boolean) => void;
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  // The 3D piece (a WebGL scene: a context, shaders to compile) and the HUD's cycle start in a quiet moment a few
+  // seconds after the page has loaded, one card after another, so neither the hero's intro nor a scroll has to wait
+  // on them; or as soon as the card comes near, if the visitor gets there first.
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    let timer = 0, idle = 0;
+    const go = () => { setNear(true); io.disconnect(); clearTimeout(timer); window.removeEventListener('load', later); };
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) go(); }, { rootMargin: '900px 0px' });
+    const quiet = () => { idle = window.requestIdleCallback ? window.requestIdleCallback(go, { timeout: 2000 }) : window.setTimeout(go, 100); };
+    const later = () => { timer = window.setTimeout(quiet, 3500 + idx * 900); };
+    io.observe(el);
+    if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
+    return () => {
+      io.disconnect();
+      clearTimeout(timer);
+      window.removeEventListener('load', later);
+      if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else clearTimeout(idle);
+    };
+  }, [idx]);
 
-            return (
-              <div key={card.id} className="bmoat-card-wrap">
+  return (
+              <div ref={wrapRef} className="bmoat-card-wrap">
                 {/* Oversized Background Number in Restrained Violet Contour - Revealed 1 by 1 */}
                 <motion.div
                   className={`bmoat-bg-num ${isHovered ? 'is-lit' : ''}`}
                   aria-hidden="true"
-                  style={{
-                    opacity: numT.opacity,
-                    y: numT.y,
-                    scale: numT.scale,
-                  }}
+                  style={num ? { opacity: num.opacity, y: num.y, scale: num.scale } : undefined}
                 >
                   {card.num}
                 </motion.div>
@@ -154,12 +219,9 @@ export function BrandMoat() {
                 {/* 3 Cards Coming Up and Over 01, 02, 03 - Pure Scroll-Driven Transition */}
                 <motion.div
                   className={`bmoat-card ${isHovered ? 'is-hovered' : ''}`}
-                  onMouseEnter={() => setHoveredIdx(idx)}
-                  onMouseLeave={() => setHoveredIdx(null)}
-                  style={{
-                    y: cardT.y,
-                    opacity: cardT.opacity,
-                  }}
+                  onMouseEnter={() => onHover(true)}
+                  onMouseLeave={() => onHover(false)}
+                  style={rise ? { y: rise.y, opacity: rise.opacity } : undefined}
                 >
                   <div className="bmoat-card-inner">
                     {/* Top: Pillar Badge, Title & Crisp Value Prop */}
@@ -171,9 +233,9 @@ export function BrandMoat() {
 
                     {/* Middle: 3D Product Visual Workspace with Crisp Minimal HUD */}
                     <div className="bmoat-graphic-frame">
-                      {idx === 0 && <DemandIntelligenceWorkspace />}
-                      {idx === 1 && <SamplingFlightsWorkspace />}
-                      {idx === 2 && <OrderVelocityWorkspace />}
+                      {idx === 0 && <DemandIntelligenceWorkspace live={near} />}
+                      {idx === 1 && <SamplingFlightsWorkspace live={near} />}
+                      {idx === 2 && <OrderVelocityWorkspace live={near} />}
                     </div>
 
                     {/* Bottom: Minimal Pillar Commercial Metrics & Proof Tags */}
@@ -201,11 +263,6 @@ export function BrandMoat() {
                   </div>
                 </motion.div>
               </div>
-            );
-          })}
-        </div>
-      </div>
-    </section>
   );
 }
 
@@ -232,17 +289,17 @@ const TELEMETRY_SERIES: TelemetryPoint[] = [
   { week: 'W5', stageLabel: 'Peak Forecast Order Window', volumeKg: 142, growth: '+34%', x: 148, y: 14 },
 ];
 
-function DemandIntelligenceWorkspace() {
+function DemandIntelligenceWorkspace({ live }: { live: boolean }) {
   const [activeIdx, setActiveIdx] = useState<number>(4);
   const [isPaused, setIsPaused] = useState<boolean>(false);
 
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || !live) return;
     const interval = setInterval(() => {
       setActiveIdx((prev) => (prev + 1) % TELEMETRY_SERIES.length);
     }, 4500);
     return () => clearInterval(interval);
-  }, [isPaused]);
+  }, [isPaused, live]);
 
   const activePoint = TELEMETRY_SERIES[activeIdx];
   const tooltipX = Math.max(6, Math.min(98, activePoint.x - 26));
@@ -263,7 +320,7 @@ function DemandIntelligenceWorkspace() {
 
       {/* Super 3D Interactive Artwork: Demand Strata Stack (Marco Madonna style) */}
       <div className="bmoat-stage-left">
-        <DemandStrata3D activeIdx={activeIdx} isHovered={isPaused} />
+        {live && <DemandStrata3D activeIdx={activeIdx} isHovered={isPaused} />}
       </div>
 
       {/* Aesthetic Minimalist HUD (Right) */}
@@ -419,17 +476,17 @@ const TRIAL_VENUES: TrialVenue[] = [
   },
 ];
 
-function SamplingFlightsWorkspace() {
+function SamplingFlightsWorkspace({ live }: { live: boolean }) {
   const [selectedIdx, setSelectedIdx] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
 
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || !live) return;
     const timer = setInterval(() => {
       setSelectedIdx((prev) => (prev + 1) % TRIAL_VENUES.length);
     }, 4800);
     return () => clearInterval(timer);
-  }, [isPaused]);
+  }, [isPaused, live]);
 
   const currentVenue = TRIAL_VENUES[selectedIdx];
 
@@ -452,7 +509,7 @@ function SamplingFlightsWorkspace() {
 
       {/* Super 3D Interactive Artwork: Café Discovery Orbiting Nodes (Marco Madonna style) */}
       <div className="bmoat-stage-left">
-        <CafeDiscovery3D activeVenueIdx={selectedIdx} isHovered={isPaused} />
+        {live && <CafeDiscovery3D activeVenueIdx={selectedIdx} isHovered={isPaused} />}
       </div>
 
       {/* Aesthetic Minimalist HUD (Right) */}
@@ -552,17 +609,17 @@ const VELOCITY_ROWS: OrderVelocityRow[] = [
   },
 ];
 
-function OrderVelocityWorkspace() {
+function OrderVelocityWorkspace({ live }: { live: boolean }) {
   const [activeRowIdx, setActiveRowIdx] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
 
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || !live) return;
     const interval = setInterval(() => {
       setActiveRowIdx((prev) => (prev + 1) % VELOCITY_ROWS.length);
     }, 4500);
     return () => clearInterval(interval);
-  }, [isPaused]);
+  }, [isPaused, live]);
 
   const activeRow = VELOCITY_ROWS[activeRowIdx];
 
@@ -596,7 +653,8 @@ function OrderVelocityWorkspace() {
 
       {/* Super 3D Interactive Artwork: Automated Reorders 3x3 Matrix (Marco Madonna style) */}
       <div className="bmoat-stage-left">
-        <OrderVelocity3D
+        {live && (
+          <OrderVelocity3D
           activeRowIdx={activeRowIdx}
           isHovered={isPaused}
           onSelectRow={(idx) => {
@@ -604,6 +662,7 @@ function OrderVelocityWorkspace() {
             setIsPaused(true);
           }}
         />
+        )}
       </div>
 
       {/* Aesthetic Minimalist HUD (Right) */}

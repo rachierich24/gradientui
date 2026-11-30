@@ -10,10 +10,14 @@
 //   4. Your field team, without the field team: the network
 // On a phone nothing pins: each chapter is its headline, then its picture, which assembles as it scrolls up.
 // With reduced motion every picture is simply there. Styles: app/brand/brand-features.css
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { reduced } from './shared';
 import { KitScene, NetworkScene, ReachScene, type Vars } from './feature-scenes';
 import { DemandBento } from './demand-bento';
+
+// the pictures re-render only when their own props change (a chapter turning active), not whenever the section's
+// state moves (the current chapter, the section coming near): each is a large tree
+const Demand = memo(DemandBento), Reach = memo(ReachScene), Kits = memo(KitScene), Network = memo(NetworkScene);
 
 const CHAPTERS = [
   {
@@ -42,6 +46,8 @@ export function BrandFeatures() {
   const heard = useRef<((k: number, u: number) => void)[]>([]);
   const listen = useMemo(() => CHAPTERS.map((_, i) => (fn: (k: number, u: number) => void) => { heard.current[i] = fn; }), []);
   const [act, setAct] = useState(0);
+  // the section is near the screen: only then does scrolling drive it, and only then do the pictures' own loops run
+  const [near, setNear] = useState(false);
   const geo = useRef({ L: 1 });
 
   // Scroll: s runs from the moment the section's top is 60% of the way down the screen; each chapter takes an
@@ -52,37 +58,56 @@ export function BrandFeatures() {
     if (!el) return;
     const N = CHAPTERS.length;
     let raf = 0, last = -1;
+    // what each scene and list item was last given: a value only goes out when it changes, since each write restyles
+    // everything inside the scene (a chapter that's finished, or not yet begun, sits at 0 or 1 and costs nothing)
+    const sent: string[] = [], sentP: string[] = [];
     const frame = () => {
       raf = 0;
       const r = el.getBoundingClientRect(), V = window.innerHeight, wide = window.innerWidth > 980, still = reduced();
       const s = 0.6 * V - r.top, L = (r.height - 0.4 * V) / N;
       geo.current.L = L;
+      // on a phone every scene's place is read before anything is written (a write between two reads would
+      // force a fresh layout for each one)
+      const boxes = wide ? [] : scenes.current.map((sc) => sc?.getBoundingClientRect());
       let near = 0, nearD = Infinity;
       for (let i = 0; i < N; i++) {
         const sc = scenes.current[i];
         if (!sc) continue;
         let u = s / L - i;
-        if (!wide) {
-          const b = sc.getBoundingClientRect();
+        const b = boxes[i];
+        if (b) {
           u = (0.95 * V - b.top) / (0.75 * V);
           const d = Math.abs(b.top + b.height / 2 - V / 2);
           if (d < nearD) { nearD = d; near = i; }
         }
         const k = still ? (u > -0.25 ? 1 : 0) : clamp(u / 0.45);
-        sc.style.setProperty('--k', k.toFixed(4));
-        sc.style.setProperty('--u', (still ? 1 : clamp(u)).toFixed(4));
-        sc.style.setProperty('--x', (wide && i < N - 1 ? clamp((u - 0.9) / 0.1) : 0).toFixed(4));
+        const kv = k.toFixed(4), uv = (still ? 1 : clamp(u)).toFixed(4), xv = (wide && i < N - 1 ? clamp((u - 0.9) / 0.1) : 0).toFixed(4);
+        if (sent[i] !== kv + uv + xv) {
+          sent[i] = kv + uv + xv;
+          sc.style.setProperty('--k', kv);
+          sc.style.setProperty('--u', uv);
+          sc.style.setProperty('--x', xv);
+        }
         heard.current[i]?.(k, still ? 1 : clamp(u));
-        items.current[i]?.style.setProperty('--p', clamp(u).toFixed(4));
+        const pv = clamp(u).toFixed(4);
+        if (sentP[i] !== pv) { sentP[i] = pv; items.current[i]?.style.setProperty('--p', pv); }
       }
       const a = wide ? Math.min(N - 1, Math.max(0, Math.floor(s / L))) : near;
       if (a !== last) { last = a; setAct(a); }
     };
     const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
     kick();
-    window.addEventListener('scroll', kick, { passive: true });
-    window.addEventListener('resize', kick);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('scroll', kick); window.removeEventListener('resize', kick); };
+    let on = false;
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting === on) return;
+      on = e.isIntersecting;
+      setNear(on);
+      if (on) { window.addEventListener('scroll', kick, { passive: true }); window.addEventListener('resize', kick); }
+      else { window.removeEventListener('scroll', kick); window.removeEventListener('resize', kick); }
+      kick();
+    }, { rootMargin: '60% 0px' });
+    io.observe(el);
+    return () => { io.disconnect(); cancelAnimationFrame(raf); window.removeEventListener('scroll', kick); window.removeEventListener('resize', kick); };
   }, []);
 
   // The pictures are drawn on a fixed board, scaled to fit the canvas (or, on a phone, the screen's width)
@@ -125,7 +150,7 @@ export function BrandFeatures() {
             </div>
             <div ref={(n) => { scenes.current[i] = n; }} className={`bfx-scene bfx-s-${c.id}${i === act ? ' is-on' : ''}`}>
               <div className="bfx-art">
-                {i === 0 ? <DemandBento active={i === act} listen={listen[i]} /> : i === 1 ? <ReachScene /> : i === 2 ? <KitScene active={i === act} /> : <NetworkScene active={i === act} />}
+                {i === 0 ? <Demand active={i === act && near} listen={listen[i]} /> : i === 1 ? <Reach /> : i === 2 ? <Kits active={i === act && near} /> : <Network active={i === act && near} />}
               </div>
             </div>
           </div>

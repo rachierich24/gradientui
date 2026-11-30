@@ -57,6 +57,9 @@
   .bcx { padding: 84px 16px 72px; }
   .bcx-text { font-size: 29px; }
   .bcx-caret i { padding: 3px 6px; font-size: 10px; }
+  /* the underlined link stays as drawn; its tap area grows to a finger's size */
+  .bcx-replay { position: relative; }
+  .bcx-replay::after { content: ""; position: absolute; inset: -12px -10px -8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -444,6 +444,8 @@
 .bnw-wires.has-on .bnw-wire.is-decor { opacity: 0.32; }
 .bnw-wire.is-on { stroke: #6B33D3; stroke-width: 3.2; }
 .bnw-packet { fill: #5BD68B; stroke: #15111D; stroke-width: 1.5; opacity: clamp(0, (var(--k) - 0.85) * 7, 1); }
+/* the packets' own layer, so their steps don't make the filtered wires below redraw */
+.bnw-packets { will-change: transform; pointer-events: none; }
 .bnw-packet.is-on { fill: #6B33D3; }
 
 /* the bot: a coffee mug with a screen for a face, in a box; its eyes follow what it's talking about */
@@ -517,6 +519,9 @@
   .bfx-art { left: 0; top: 0; width: 400px; height: 640px; margin: 0; opacity: 1; transform: scale(var(--fit, 1)); transform-origin: 0 0; }
   .bfx-p, .bfx-at, .brx-frame, .brx-go { left: calc(var(--mx, var(--x)) * 1px); top: calc(var(--my, var(--y)) * 1px); width: calc(var(--mw, var(--w)) * 1px); }
   .brx-c { --fx: var(--msx); --fy: var(--msy); left: calc(var(--mx) * 1px); top: calc(var(--my) * 1px); height: 24px; padding: 0 9px; font-size: 10px; }
+  /* the audience board is shorter on a phone (400 × 470), so the table isn't adrift in empty paper once it fills */
+  .bfx-s-reach.bfx-scene { aspect-ratio: 400 / 470; }
+  .bfx-s-reach .brx { height: 470px; }
   .brx-head span:first-child { display: none; }
   .brx-key { margin-left: -8px; }
   .brx-go { padding-left: 12px; font-size: 9.5px; }
@@ -1542,18 +1547,31 @@
   .bfx-s-demand .ddm-container,
   .bfx-s-demand .ddm-header,
   .bfx-s-demand .ddm-bottom-bar,
-  .bfx-s-demand .ddm-pin-wrapper,
   .bfx-s-demand .ddm-telemetry-capsule,
   .bfx-s-demand .ddm-card-demand,
   .bfx-s-demand .ddm-card-legend {
     transform: none !important;
     opacity: 1 !important;
   }
+  /* a pin still stands on its place: its anchor stays, only the drop goes */
+  .bfx-s-demand .ddm-pin-wrapper {
+    transform: translate(-50%, -100%) !important;
+  }
+}
+
+/* a pin zoomed out on a phone: just its growth figure (DelhiDemandMap3D sets .is-compact) */
+.ddm-pin-wrapper.is-compact .ddm-pin-name { display: none; }
+.ddm-pin-wrapper.is-compact .ddm-pin-badge { height: 22px; padding: 0 7px; gap: 3px; }
+.ddm-pin-wrapper.is-compact .ddm-pin-growth { font-size: 9.5px; }
+
+/* on a touch screen the map is the page's to scroll up and down; a sideways swipe pans it */
+@media (hover: none), (pointer: coarse) {
+  .ddm-map-viewport { touch-action: pan-y; cursor: default; }
 }
 
 @media (max-width: 980px) {
   .bfx-s-demand.bfx-scene {
-    aspect-ratio: 16 / 9.5;
+    aspect-ratio: auto;
     height: auto;
     background: none;
     border-radius: 20px;
@@ -1573,14 +1591,36 @@
     aspect-ratio: 16 / 10;
     height: auto;
   }
-  .bfx-s-demand .ddm-header,
-  .bfx-s-demand .ddm-bottom-bar,
-  .bfx-s-demand .ddm-pin-wrapper,
   .bfx-s-demand .ddm-card-demand,
   .bfx-s-demand .ddm-card-legend {
     transform: none !important;
     opacity: 1 !important;
   }
+  /* the card assembles as it scrolls up (--k, set per scene by BrandFeatures): it rises and settles, its header and
+     scrubber slide in (the desktop rules above), and the pins drop onto the map one after another. The pins keep
+     their anchor: the translate(-50%, -100%) that stands each one on its place. */
+  .bfx-s-demand.bfx-scene { overflow: visible; }
+  .bfx-s-demand .bfx-art {
+    --e-a: clamp(0, var(--k) * 1.7, 1);
+    --q-a: calc(var(--e-a) * (2 - var(--e-a)));
+    transform: translate3d(0, calc((1 - var(--q-a)) * 56px), 0) scale(calc(0.94 + 0.06 * var(--q-a)));
+    opacity: clamp(0, var(--k) * 3, 1);
+  }
+  .bfx-s-demand .ddm-pin-wrapper { --pin-d: var(--pin-dm, 0.15); }
+  /* the map's soft drop shadows and the glow on its moving route dots are filters, re-run every frame the camera
+     moves; a phone draws them plain */
+  .ddm-map-svg, .ddm-vector-routes circle { filter: none; }
+  /* At a phone's scale the street names come out at 7px or less and the route dots at about a pixel: too small to
+     read, but still drawn, and the dots move every frame, so the whole map redrew even sitting still. A phone leaves
+     them out, and its compact pins drop their little equaliser bars (the growth figure says it). */
+  .ddm-street-typography, .ddm-vector-routes circle { display: none; }
+  .ddm-pin-wrapper.is-compact .ddm-pin-eq { display: none; }
+  /* the network's wires arrive whole and fade in with the board, drawn plain: their hand-drawn wobble is a
+     turbulence and displacement filter over the whole board, which stalled a phone's graphics for a good part of a
+     second as it came into view, for a wobble of about two pixels at this size */
+  .bnw-wire { stroke-dashoffset: 0; }
+  .bnw-wires g { filter: none; }
+  .bnw-wires:not(.bnw-packets) { opacity: clamp(0, calc(var(--k) * 2.4), 1); will-change: opacity; }
   .ddm-container {
     perspective: none;
   }
@@ -1617,4 +1657,69 @@
   .ddm-bottom-divider {
     display: none;
   }
+}
+
+/* a phone: the card is near square, so the map has room to read (the view frames the clusters' band) */
+@media (max-width: 560px) {
+  .bfx-s-demand .ddm-container {
+    aspect-ratio: 1 / 1.04;
+  }
+  /* the zoom controls lie along the top, in the sky above the city, clear of the pins at the edges */
+  .ddm-map-controls {
+    right: 10px;
+    top: 10px;
+    flex-direction: row;
+    align-items: center;
+  }
+  .ddm-ctrl-btn {
+    width: 30px;
+    height: 28px;
+  }
+  .ddm-ctrl-badge {
+    width: 40px;
+  }
+}
+
+/* a phone: each chapter's words rise into place as they scroll in, tied to the scroll (where the browser can drive
+   an animation from an element's place on the screen; elsewhere they're simply there) */
+@media (max-width: 980px) and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .bfx-eye span,
+    .bfx-text h3,
+    .bfx-text p {
+      animation: bfxRise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 28%;
+    }
+    .bfx-text p {
+      animation-range: entry 12% cover 33%;
+    }
+  }
+}
+
+@keyframes bfxRise {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* a phone: the boards are drawn 400 wide and scaled to the screen (0.84 on a 360px phone), so their smallest type is
+   set a step larger: the audience tags, the kit's cell labels and the network's tags (each still fits its slot) */
+@media (max-width: 980px) {
+  .brx-c { font-size: 11px; }
+  .bkx-cell { font-size: 10.5px; }
+  .bnw .bnw-tag { font-size: 11.5px; }
+}
+
+/* the narrowest phones: the 21-day scrubber packs a little tighter, so the café count beside it isn't cut off */
+@media (max-width: 400px) {
+  .ddm-scrubber-tracks { gap: 2px; }
+  .ddm-scrubber-pill { width: 4.5px; }
+  .ddm-scrubber-group { gap: 6px; }
 }

@@ -48,7 +48,9 @@ const AUDIENCE = [
 const COLS = [42, 176, 304, 426];
 const MCOLS = [8, 0, 132, 260];
 const TONES = ['is-cafe', 'is-area', 'is-sup', 'is-brand'];
-const TOP = 150, MTOP = 150, ROW = 42; // five rows, each 30 tall with a clear gap between, small tags and lots of air
+// five rows, each 30 tall with a clear gap between, small tags and lots of air. On a phone the board is 400 × 470
+// (brand-features.css), and the table and its button sit in the middle of it.
+const TOP = 150, MTOP = 66, ROW = 42;
 const LABEL = (r: string[], col: number) => (col < 3 ? r[col] : 'Trial kit');
 
 // Where each tag lies before it flies: spread loosely over the canvas and past its edges, no two touching. Picked
@@ -71,7 +73,7 @@ const lay = (box: [number, number, number, number], ch: number, pad: number, ski
   }));
 };
 const SPOTS = lay([-90, -100, 730, 650], 6.4, 18);
-const MSPOTS = lay([-12, -24, 412, 650], 5.8, 14, 1);
+const MSPOTS = lay([-12, -24, 412, 470], 5.8, 14, 1);
 
 export function ReachScene() {
   return (
@@ -355,9 +357,10 @@ export function NetworkScene({ active = true }: { active?: boolean }) {
     return () => window.clearInterval(id);
   }, [active, on]);
 
-  // the lines boil like a doodle: a new wobble a few times a second
+  // the lines boil like a doodle: a new wobble a few times a second. Not on a phone or tablet: each wobble re-runs a
+  // turbulence filter over the whole board on the CPU, so there the lines keep their one hand-drawn wobble and hold it
   useEffect(() => {
-    if (!active || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!active || matchMedia('(prefers-reduced-motion: reduce), (max-width: 980px)').matches) return;
     let s = 0;
     const id = window.setInterval(() => { s = (s + 1) % 4; noise.current.forEach((n) => n?.setAttribute('seed', String(s + 2))); }, 160);
     return () => window.clearInterval(id);
@@ -384,24 +387,30 @@ export function NetworkScene({ active = true }: { active?: boolean }) {
   };
 
   const wires = (key: 'path' | 'mpath', decor: string[], cls: string, k: number) => (
-    <svg className={`bnw-wires ${cls}${lit === null ? '' : ' has-on'}`} viewBox={key === 'path' ? '0 0 640 640' : '0 0 400 640'} aria-hidden="true">
-      <defs>
-        <filter id={`bnw-doodle-${key}`} x="-5%" y="-5%" width="110%" height="110%">
-          <feTurbulence ref={(n) => { if (n) noise.current[k] = n; }} type="fractalNoise" baseFrequency="0.03" numOctaves={2} seed={2} />
-          <feDisplacementMap in="SourceGraphic" scale={2.6} />
-        </filter>
-      </defs>
-      <g filter={`url(#bnw-doodle-${key})`}>
-        {decor.map((d, i) => <path key={d} className="bnw-wire is-decor" d={d} pathLength={1} style={{ '--d': 0.05 + i * 0.04 } as Vars} />)}
-        {NODES.map((n, i) => <path key={n.label} className={`bnw-wire${lit === i ? ' is-on' : ''}`} d={n[key]} pathLength={1} style={{ '--d': 0.12 + i * 0.04 } as Vars} />)}
-      </g>
-      {/* packets run in from the edge, through the tag, to the bot; the lit line runs fast */}
-      {NODES.map((n, i) => (
-        <rect key={n.label} className={`bnw-packet${lit === i ? ' is-on' : ''}`} x="-4" y="-4" width="8" height="8" rx="1.5">
-          <animateMotion dur={lit === i ? '1.4s' : '4.2s'} begin={`${i * 0.45}s`} repeatCount="indefinite" path={n[key]} keyPoints="1;0" keyTimes="0;1" calcMode="linear" />
-        </rect>
-      ))}
-    </svg>
+    <>
+      <svg className={`bnw-wires ${cls}${lit === null ? '' : ' has-on'}`} viewBox={key === 'path' ? '0 0 640 640' : '0 0 400 640'} aria-hidden="true">
+        <defs>
+          <filter id={`bnw-doodle-${key}`} x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence ref={(n) => { if (n) noise.current[k] = n; }} type="fractalNoise" baseFrequency="0.03" numOctaves={2} seed={2} />
+            <feDisplacementMap in="SourceGraphic" scale={2.6} />
+          </filter>
+        </defs>
+        <g filter={`url(#bnw-doodle-${key})`}>
+          {decor.map((d, i) => <path key={d} className="bnw-wire is-decor" d={d} pathLength={1} style={{ '--d': 0.05 + i * 0.04 } as Vars} />)}
+          {NODES.map((n, i) => <path key={n.label} className={`bnw-wire${lit === i ? ' is-on' : ''}`} d={n[key]} pathLength={1} style={{ '--d': 0.12 + i * 0.04 } as Vars} />)}
+        </g>
+      </svg>
+      {/* packets run in from the edge, through the tag, to the bot; the lit line runs fast. They move every frame, so
+          they're drawn on a layer of their own over the wires: the wires' doodle filter then redraws only when the
+          lines boil, not with every step a packet takes. */}
+      <svg className={`bnw-wires bnw-packets ${cls}`} viewBox={key === 'path' ? '0 0 640 640' : '0 0 400 640'} aria-hidden="true">
+        {NODES.map((n, i) => (
+          <rect key={n.label} className={`bnw-packet${lit === i ? ' is-on' : ''}`} x="-4" y="-4" width="8" height="8" rx="1.5">
+            <animateMotion dur={lit === i ? '1.4s' : '4.2s'} begin={`${i * 0.45}s`} repeatCount="indefinite" path={n[key]} keyPoints="1;0" keyTimes="0;1" calcMode="linear" />
+          </rect>
+        ))}
+      </svg>
+    </>
   );
 
   const said = lit === null ? null : NODES[lit];

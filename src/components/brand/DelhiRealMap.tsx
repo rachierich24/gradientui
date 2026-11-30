@@ -96,6 +96,8 @@ export default function DelhiRealMap({
 
   const [basemap, setBasemap] = useState<'canvas' | 'street'>('canvas');
   const [isLoaded, setIsLoaded] = useState(false);
+  // where Reset goes: the desktop's view of Delhi, or on a narrow map the frame fitted to the corridors
+  const homeRef = useRef<{ center: [number, number]; zoom: number }>({ center: [28.598, 77.215], zoom: 11.1 });
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
 
   // Initialize Leaflet Map
@@ -118,6 +120,9 @@ export default function DelhiRealMap({
       const centerLat = 28.598;
       const centerLng = 77.215;
 
+      // On a touch screen one finger scrolls the page (a map that pans under it would trap the scroll); two fingers
+      // pinch the map, and the pins, the clusters and the zoom buttons all still answer a tap.
+      const touch = window.matchMedia('(hover: none), (pointer: coarse)').matches;
       const map = L.map(containerRef.current, {
         center: [centerLat, centerLng],
         zoom: 11.1,
@@ -128,11 +133,27 @@ export default function DelhiRealMap({
         zoomControl: false,
         attributionControl: false,
         scrollWheelZoom: false,
-        dragging: true,
+        dragging: !touch,
         doubleClickZoom: true,
       });
 
       mapRef.current = map;
+
+      // A narrow map (a phone) can't show the desktop's view at the desktop's zoom: it frames all nine corridors
+      // instead, leaving room below them for the docked café card.
+      if (containerRef.current.clientWidth < 600) {
+        const corridors = L.latLngBounds(CORRIDOR_CLUSTERS_GPS.map((c) => [c.lat, c.lng] as [number, number]));
+        map.setMinZoom(9.5);
+        map.fitBounds(corridors, { paddingTopLeft: [24, 50], paddingBottomRight: [24, 84], animate: false });
+        const c = map.getCenter();
+        homeRef.current = { center: [c.lat, c.lng], zoom: map.getZoom() };
+        // zoomed out that far, the cafés' own dots sit in heaps on their corridor's badge: the map shows the
+        // corridors alone until it's zoomed in (a tap on a corridor flies in to it)
+        // (set on the map's frame: the mount element's own class list is React's to rewrite)
+        const far = () => containerRef.current?.parentElement?.classList.toggle('is-far', map.getZoom() < 10.8);
+        far();
+        map.on('zoomend', far);
+      }
 
       // Base tile layers
       const esriGray = L.tileLayer(
@@ -398,7 +419,7 @@ export default function DelhiRealMap({
   // Recenter Handler
   const handleRecenter = useCallback(() => {
     if (mapRef.current) {
-      mapRef.current.flyTo([28.598, 77.215], 11.1, { duration: 0.8 });
+      mapRef.current.flyTo(homeRef.current.center, homeRef.current.zoom, { duration: 0.8 });
     }
   }, []);
 

@@ -15,7 +15,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import React, { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { BentoDustbin } from './BentoDustbin';
 import { BentoCrumpleCanvas, type BentoCrumpleHandle } from './BentoCrumpleCanvas';
 import { fmt, reduced, useTween } from './shared';
@@ -71,8 +71,38 @@ export function BrandBento() {
 
   const [p, setP] = useState(0);
   const [isStill, setIsStill] = useState(false);
+  // pinned: null until the first frame has looked at the screen; the paper canvas (WebGL, eight textures) is only
+  // made where the board pins and the cards are crumpled, never on a phone
+  const [pinned, setPinned] = useState<boolean | null>(null);
   const [cleared, setCleared] = useState(0);
   const [landed, setLanded] = useState<Record<string, boolean>>({});
+  // On a phone the board doesn't fly in, so each card's own moment (a count, a fill, a ticker starting) waits until
+  // that card is on screen, rather than playing out at page load far below. Where the board pins, a card's moment
+  // comes as it lands, as before.
+  const [seen, setSeen] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const io = new IntersectionObserver((entries) => {
+      const got: Record<string, boolean> = {};
+      for (const e of entries) {
+        const id = (e.target as HTMLElement).dataset.tile;
+        if (e.isIntersecting && id) { got[id] = true; io.unobserve(e.target); }
+      }
+      if (Object.keys(got).length) setSeen((prev) => ({ ...prev, ...got }));
+    }, { threshold: 0.35 });
+    stage.querySelectorAll('.bbo-slot').forEach((s) => io.observe(s));
+    return () => io.disconnect();
+  }, []);
+  // the live cards' timers run only while the board is on screen
+  const [onScreen, setOnScreen] = useState(false);
+  useEffect(() => {
+    const el = secRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setOnScreen(e.isIntersecting), { rootMargin: '80px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   // lays the board out for progress q: live (pinned, scroll-driven) or still (flipped by the switcher)
   const apply = useCallback((q: number, live: boolean) => {
@@ -98,20 +128,25 @@ export function BrandBento() {
     setLanded((prev) => (Object.keys(prev).length === Object.keys(got).length ? prev : got));
   }, []);
 
-  // scroll drives the story while the section is pinned
+  // scroll drives the story while the section is pinned. It listens to scrolling only where the board pins (a wide
+  // screen, motion allowed) and only while it's near: on a phone the board is still, and a handler that measured on
+  // every scroll anyway would cost a layout per frame for nothing.
   useEffect(() => {
     const el = secRef.current;
     if (!el) return;
-    let raf = 0;
+    const wide = window.matchMedia('(min-width: 981px)');
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let raf = 0, near = false, listening = false;
     let was: boolean | null = null;
     const frame = () => {
       raf = 0;
-      const live = window.innerWidth > 980 && !reduced();
+      const live = wide.matches && !calm.matches;
       if (live !== was) {
         if (was !== null) crumpleCanvasRef.current?.reset();
         was = live;
         still.current = !live;
         setIsStill(!live);
+        setPinned(live);
         if (!live) apply(1, false);
       }
       if (!live) return;
@@ -119,15 +154,34 @@ export function BrandBento() {
       apply(clamp(-r.top / Math.max(1, r.height - window.innerHeight)), true);
     };
     const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
+    const listen = () => {
+      const want = near && wide.matches && !calm.matches;
+      if (want === listening) return;
+      listening = want;
+      if (want) window.addEventListener('scroll', kick, { passive: true }); else window.removeEventListener('scroll', kick);
+    };
+    const onMode = () => { listen(); kick(); };
+    const io = new IntersectionObserver(([e]) => { near = e.isIntersecting; listen(); kick(); }, { rootMargin: '60% 0px' });
+    io.observe(el);
     kick();
-    window.addEventListener('scroll', kick, { passive: true });
     window.addEventListener('resize', kick);
+    wide.addEventListener('change', onMode);
+    calm.addEventListener('change', onMode);
+    // once the paper canvas is up, lay the board out again, so a page opened partway through it starts right
+    window.addEventListener('bbo-canvas', kick);
     return () => {
       cancelAnimationFrame(raf);
+      io.disconnect();
       window.removeEventListener('scroll', kick);
       window.removeEventListener('resize', kick);
+      wide.removeEventListener('change', onMode);
+      calm.removeEventListener('change', onMode);
+      window.removeEventListener('bbo-canvas', kick);
     };
   }, [apply]);
+  useEffect(() => {
+    if (pinned) window.dispatchEvent(new Event('bbo-canvas'));
+  }, [pinned]);
 
   // the switcher: After plays the story through at a watchable pace, Before winds it back quickly
   const pick = (after: boolean) => {
@@ -166,9 +220,10 @@ export function BrandBento() {
   ) => {
     const i = TILES.findIndex((t) => t.id === id);
     const isTileLanded = !!landed[id];
+    const isLive = isTileLanded && (pinned !== false || !!seen[id]);
 
     return (
-      <div className={`bbo-slot bbo-a-${id}`}>
+      <div className={`bbo-slot bbo-a-${id}`} data-tile={id}>
         <div
           ref={(n) => { beforeCardsRef.current[i] = n; }}
           className={`bbo-card-before ${toneBefore}`}
@@ -185,7 +240,7 @@ export function BrandBento() {
           aria-label={`Gradient: ${label}`}
           aria-hidden={!isAfterActive}
         >
-          {afterContent(isTileLanded)}
+          {afterContent(isLive)}
         </div>
       </div>
     );
@@ -237,6 +292,7 @@ export function BrandBento() {
         </header>
 
         {/* The Exact 8-Card Bento Grid */}
+        <OnScreen.Provider value={onScreen}>
         <div className="bbo-grid" onPointerMove={handlePointerGlow}>
           {/* CARD A: BRAND (Row 1, Cols 1-3) */}
           {renderTile('brand', 't-before-brand', 't-pur', 'Brand Outreach', <CardABefore />, () => <CardAAfter />)}
@@ -265,14 +321,17 @@ export function BrandBento() {
           {/* the bin the Before cards go into, in the middle of the board */}
           <BentoDustbin cleared={cleared} dustbinRef={dustbinRef} />
         </div>
+        </OnScreen.Provider>
 
-        {/* the cards as paper: crumpled and thrown in WebGL, over the board */}
-        <BentoCrumpleCanvas
-          ref={crumpleCanvasRef}
-          beforeCardsRef={beforeCardsRef}
-          dustbinRef={dustbinRef}
-          stageRef={stageRef}
-        />
+        {/* the cards as paper: crumpled and thrown in WebGL, over the board (only where the board pins) */}
+        {pinned && (
+          <BentoCrumpleCanvas
+            ref={crumpleCanvasRef}
+            beforeCardsRef={beforeCardsRef}
+            dustbinRef={dustbinRef}
+            stageRef={stageRef}
+          />
+        )}
 
         <p className="bbo-foot">
           {isAfterActive ? 'Sample figures · names are illustrative' : 'Fragmented operations typical in manual F&B distribution'}
@@ -582,15 +641,19 @@ function CardHBefore() {
    AFTER GRADIENT CARDS
 ───────────────────────────────────────────────────────────────────────────── */
 
-/** Runs `fn` every `ms` while `on`, unless reduced motion is set. */
+// whether the board is on screen (BrandBento provides it): the live cards' timers stop while it isn't
+const OnScreen = createContext(true);
+
+/** Runs `fn` every `ms` while `on` and the board is on screen, unless reduced motion is set. */
 function useEvery(on: boolean, ms: number, fn: () => void) {
   const f = useRef(fn);
   f.current = fn;
+  const seen = useContext(OnScreen);
   useEffect(() => {
-    if (!on || reduced()) return;
+    if (!on || !seen || reduced()) return;
     const id = window.setInterval(() => f.current(), ms);
     return () => window.clearInterval(id);
-  }, [on, ms]);
+  }, [on, seen, ms]);
 }
 
 const ADS = [

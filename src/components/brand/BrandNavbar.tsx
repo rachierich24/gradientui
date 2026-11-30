@@ -18,36 +18,38 @@ export function BrandNavbar({ onStart }: { onStart: () => void }) {
   const [pastVideo, setPastVideo] = useState(false);
   const [overVideo, setOverVideo] = useState(false);
 
+  // measured once a frame at most, however many scroll events arrive
   useEffect(() => {
+    let raf = 0;
     const updateNav = () => {
+      raf = 0;
       const film = document.querySelector('.brd-film') as HTMLElement | null;
-      const hero = document.getElementById('brd-top');
+      const targetEl = film || document.getElementById('brd-top');
       const navH = 68;
-      const targetEl = film || hero;
 
       if (targetEl) {
         const rect = targetEl.getBoundingClientRect();
         // The navbar remains transparent till the ending of the video section
-        const isPast = rect.bottom <= navH;
-        setPastVideo(isPast);
-
+        setPastVideo(rect.bottom <= navH);
         // When the dark video film is underneath the navbar
-        const isOver = film
-          ? film.getBoundingClientRect().top <= navH && film.getBoundingClientRect().bottom > navH
-          : false;
-        setOverVideo(isOver);
+        setOverVideo(!!film && rect.top <= navH && rect.bottom > navH);
       } else {
         setPastVideo(window.scrollY > 800);
         setOverVideo(false);
       }
     };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(updateNav); };
 
     updateNav();
-    window.addEventListener('scroll', updateNav, { passive: true });
-    window.addEventListener('resize', updateNav);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    // the hero's intro moves the film without scrolling the page (BrandHero tells us as it goes)
+    window.addEventListener('brd-film-move', onScroll);
     return () => {
-      window.removeEventListener('scroll', updateNav);
-      window.removeEventListener('resize', updateNav);
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('brd-film-move', onScroll);
     };
   }, []);
 
