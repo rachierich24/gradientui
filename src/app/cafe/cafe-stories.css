@@ -187,7 +187,39 @@
   .cst-chips { display: none; }
   .cst-card.is-hover .cst-card-tilt { transform: none; }
 }
+.cst-dots { display: none; }
+/* phones: the four cards are a row you swipe, one in the middle and the next peeking in (the desktop shows all four
+   in one screen; a stack of four tall photos was the longest stretch of the page). As a card reaches the middle it
+   straightens out of a lean, driven by the row's own scroll (compositor-run, so it keeps up with the finger). */
+@media (max-width: 768px) {
+  .cst-stories { padding-bottom: 60px; }
+  .cst-head { padding-bottom: 26px; }
+  /* the padding lets the first and last cards come to the middle too (the row runs the full width of the screen) */
+  .cst-cards { display: flex; gap: 14px; margin: 0 -16px; padding: 10px calc(50vw - min(38vw, 150px)) 40px; overflow-x: auto; overflow-y: hidden;
+    overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .cst-cards::-webkit-scrollbar { display: none; }
+  .cst-card { flex: none; width: min(76vw, 300px); height: auto; aspect-ratio: 280 / 370; scroll-snap-align: center; scroll-snap-stop: always; }
+  /* (a shorter shadow, inside the row's room below the cards: the row clips what spills past it) */
+  .cst-card-face { box-shadow: 0 16px 30px -16px rgba(60, 20, 10, .45), 0 4px 12px -6px rgba(60, 20, 10, .16); }
+  .cst-card-tilt { -webkit-tap-highlight-color: transparent; }
+  .cst-dots { display: flex; justify-content: center; gap: 8px; margin-top: -12px; }
+  .cst-dots i { width: 7px; height: 7px; border-radius: 4px; background: rgba(20, 9, 6, .16); transition: width .35s cubic-bezier(.2, .8, .2, 1), background-color .35s ease; }
+  .cst-dots i.is-on { width: 22px; background: var(--cafe-red); }
+}
+@supports (animation-timeline: view()) {
+  @media (max-width: 768px) and (prefers-reduced-motion: no-preference) {
+    .cst-card-tilt { animation: cstSwipe linear both; animation-timeline: view(inline); }
+  }
+}
+@keyframes cstSwipe {
+  0% { transform: rotate(var(--tilt, 0deg)) scale(.9); }
+  50% { transform: none; }
+  100% { transform: rotate(calc(var(--tilt, 0deg) * -1)) scale(.9); }
+}
 @media (max-width: 860px) {
+  /* the sheet covers the whole screen here, so a blur behind it can't be seen, yet it would be redrawn on every frame
+     of reading the story; a plain veil instead (it shows only while the card grows into the sheet) */
+  .cst-sheet-wrap, .cst-morph-back { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(243, 243, 243, .9); }
   .cst-sheet-wrap { padding: 0; }
   .cst-sheet { border-radius: 0; }
   .cst-sheet-body { grid-template-columns: 1fr; padding-top: 40px; }

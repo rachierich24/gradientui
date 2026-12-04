@@ -467,6 +467,13 @@
   animation-delay: 1.5s;
 }
 
+/* the waves flow only once the beam is on: before the button is pressed the rig is hidden, so a blurred loop
+   running inside it is work nobody can see */
+.cta-mode-idle .bcl-photon-wave-1,
+.cta-mode-idle .bcl-photon-wave-2 {
+  animation: none;
+}
+
 @keyframes bcl-photon-flow {
   0% {
     transform: translateY(-50%) translateX(-20px) scale(0.5);
@@ -615,25 +622,88 @@
     margin-bottom: 34px;
   }
 
+  /* the arcs frame the button from the screen's edges, sliding in and coming up as the section scrolls up (as on
+     desktop). They arrive whole: drawing the stroke in as well would repaint them, glow and all, every frame. */
+  .bcl-arc-svg {
+    filter: drop-shadow(0 8px 22px rgba(168, 85, 247, 0.38));
+  }
+
+  .bcl-arc-path {
+    stroke-dashoffset: 0;
+  }
+
   .bcl-arc-left {
-    left: -110px;
-    top: 72%;
-    width: 210px;
-    height: 210px;
-    opacity: 0.38;
+    left: -62px;
+    top: 60%;
+    width: 172px;
+    height: 172px;
+    opacity: calc(clamp(0, var(--scroll-p, 0) * 1.3, 0.85));
+    transform: translateY(-50%) translateX(calc((1 - var(--scroll-p, 0)) * -96px));
   }
 
   .bcl-arc-right {
-    right: -110px;
-    top: 72%;
-    width: 210px;
-    height: 210px;
-    opacity: 0.38;
+    right: -62px;
+    top: 60%;
+    width: 172px;
+    height: 172px;
+    opacity: calc(clamp(0, var(--scroll-p, 0) * 1.3, 0.85));
+    transform: translateY(-50%) translateX(calc((1 - var(--scroll-p, 0)) * 96px));
   }
 
-  .bcl-central-btn {
-    transform: scale(0.85);
-    transform-origin: center;
+  /* the button at a phone's own size (it used to be scaled down with a transform, which the touch hover and the
+     press then replaced: tapping it made it jump to full size mid-animation), and the same width lit as unlit, so it
+     doesn't slide sideways as it lights */
+  .bcl-cbtn-left {
+    height: 44px;
+    gap: 7px;
+    padding: 0 13px 0 18px;
+  }
+
+  .bcl-cbtn-plus {
+    font-size: 17px;
+  }
+
+  .bcl-cbtn-action,
+  .bcl-cbtn-text {
+    font-size: 14px;
+  }
+
+  .bcl-cbtn-text {
+    gap: 7px;
+  }
+
+  .bcl-cbtn-slit-wrap {
+    height: 38px;
+  }
+
+  .bcl-cbtn-projector,
+  .bcl-central-btn.mode-activating .bcl-cbtn-projector,
+  .bcl-central-btn.mode-torch .bcl-cbtn-projector {
+    height: 44px;
+    padding: 0 18px 0 12px;
+  }
+
+  /* the beam, sized to a phone: it opens a little quicker, and the form follows sooner (BrandClose) */
+  .bcl-light-rig {
+    width: 300px;
+    height: 150px;
+    transition: transform 1.05s cubic-bezier(0.08, 0.85, 0.2, 1), opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .bcl-beam-ambient {
+    width: 320px;
+    height: 170px;
+  }
+
+  .bcl-photon-stream-box {
+    width: 300px;
+    height: 130px;
+  }
+
+  .bcl-photon-wave-1,
+  .bcl-photon-wave-2 {
+    width: 96px;
+    height: 110px;
   }
 
   .bcl-grid-floor {
@@ -641,9 +711,41 @@
     height: 60px;
   }
 
+  .bcl-grid-light-spot {
+    width: 240px;
+  }
+
   .bcl-footer-note-btn {
     font-size: 13px;
     text-align: center;
+  }
+}
+
+/* the button lights up when pressed, so the browser's own grey-blue tap flash over it is turned off */
+.bcl-central-btn,
+.bcl-footer-note-btn {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* a touch screen keeps :hover after a tap, so the hover moves (a lift, a turn, a nudge) don't apply there: only the
+   press itself gives */
+@media (hover: none) {
+  .bcl-central-btn:hover,
+  .bcl-footer-note-btn:hover {
+    transform: none;
+  }
+
+  .bcl-central-btn:active {
+    transform: scale(0.97);
+  }
+
+  .bcl-central-btn:hover .bcl-cbtn-plus,
+  .bcl-central-btn.is-hovered .bcl-cbtn-plus,
+  .bcl-central-btn:hover .bcl-cbtn-chevron,
+  .bcl-central-btn.is-hovered .bcl-cbtn-chevron,
+  .bcl-central-btn:hover .bcl-beam-svg,
+  .bcl-central-btn.is-hovered .bcl-beam-svg {
+    transform: none;
   }
 }
 

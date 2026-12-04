@@ -16,15 +16,23 @@ export function BrandHero() {
     const el = film.current, v = video.current;
     if (!el || !v) return;
     const still = reduced();
-    let raf = 0;
+    let raf = 0, near = false;
     const set = () => {
       raf = 0;
       const top = el.getBoundingClientRect().top, h = window.innerHeight;
       el.style.setProperty('--p', String(Math.max(0, Math.min(1, 1 - top / h))));
     };
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(set); };
+    // scrolling moves the film only while it's on screen; once it's scrolled past, there's nothing to measure here
+    // (every handler that measures on each scroll costs a phone a layout per frame)
+    const follow = (on: boolean) => {
+      if (on === near || still) return;
+      near = on;
+      if (on) { window.addEventListener('scroll', onScroll, { passive: true }); window.addEventListener('resize', onScroll); }
+      else { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); }
+      onScroll();
+    };
     set();
-    if (!still) { window.addEventListener('scroll', onScroll, { passive: true }); window.addEventListener('resize', onScroll); }
 
     // The intro: once BRANDS has folded in, the film rises over the title by itself, with scrolling held. When it
     // lands, the page is scrolled to where the film now sits (the band is sticky, so nothing moves) and scrolling
@@ -32,7 +40,7 @@ export function BrandHero() {
     // page doesn't open at the top.
     type Lenis = { stop: () => void; start: () => void; scrollTo: (t: number, o?: object) => void };
     const lenis = () => (window as unknown as { lenis?: Lenis }).lenis;
-    let wait = 0, intro = 0, held = false;
+    let wait = 0, held = false, rising: Animation[] = [];
     const keys = new Set([' ', 'PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End']);
     const block = (e: Event) => {
       if (e instanceof KeyboardEvent && !keys.has(e.key)) return;
@@ -47,23 +55,35 @@ export function BrandHero() {
       }
       if (on) lenis()?.stop(); else lenis()?.start();
     };
+    // The rise runs on the compositor (Web Animations, ease-in-out quart over 1.4s), not frame by frame in script,
+    // so it stays smooth while the page behind it is still busy loading, as it often is on a phone. The video
+    // settles from its zoom as it rises, as scrolling would have done.
     function rise() {
-      if (intro || !held) return;
+      if (rising.length || !held) return;
       clearTimeout(wait);
-      const from = el!.getBoundingClientRect().top, t0 = performance.now(), T = 1400;
-      const step = (now: number) => {
-        const x = Math.min(1, (now - t0) / T), e = x < 0.5 ? 8 * x ** 4 : 1 - (-2 * x + 2) ** 4 / 2;
-        el!.style.transform = `translate3d(0, ${(-from * e).toFixed(1)}px, 0)`;
-        set();
-        if (x < 1) { intro = requestAnimationFrame(step); return; }
+      const from = el!.getBoundingClientRect().top, p0 = Math.max(0, Math.min(1, 1 - from / window.innerHeight));
+      const timing: KeyframeAnimationOptions = { duration: 1400, easing: 'cubic-bezier(0.76, 0, 0.24, 1)', fill: 'forwards' };
+      rising = [
+        el!.animate([{ transform: 'translate3d(0, 0, 0)' }, { transform: `translate3d(0, ${-from}px, 0)` }], timing),
+        v!.animate([{ transform: `scale(${(1.14 - 0.14 * p0).toFixed(4)})` }, { transform: 'scale(1)' }], timing),
+      ];
+      // the page doesn't scroll while it rises, so the navbar is told each frame where the film is, and turns to
+      // its over-the-film look as the film slides under it rather than all at once when it lands
+      const tell = () => {
+        window.dispatchEvent(new Event('brd-film-move'));
+        if (rising[0]?.playState === 'running') requestAnimationFrame(tell);
+      };
+      requestAnimationFrame(tell);
+      // once it lands, the page is scrolled to where the film now sits and the animations let go, in the one task,
+      // so nothing moves
+      rising[0].onfinish = () => {
         const top = from + window.scrollY;
-        el!.style.transform = '';
         hold(false);
         const l = lenis();
         if (l) l.scrollTo(top, { immediate: true, force: true }); else window.scrollTo(0, top);
         set();
+        rising.forEach((a) => a.cancel());
       };
-      intro = requestAnimationFrame(step);
     }
     if (!still && window.scrollY < 4 && !location.hash) {
       hold(true);
@@ -71,9 +91,10 @@ export function BrandHero() {
     }
     const io = new IntersectionObserver(([e]) => {
       if (e.isIntersecting && !still) v.play().catch(() => { }); else v.pause();
+      follow(e.isIntersecting);
     }, { threshold: 0 });
     io.observe(el);
-    return () => { clearTimeout(wait); cancelAnimationFrame(intro); if (held) hold(false); el.style.transform = ''; cancelAnimationFrame(raf); window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); io.disconnect(); };
+    return () => { clearTimeout(wait); rising.forEach((a) => a.cancel()); if (held) hold(false); follow(false); cancelAnimationFrame(raf); io.disconnect(); };
   }, []);
 
   return (
@@ -127,7 +148,7 @@ export function BrandHero() {
                 refoldAngle={45}
                 perspective={800}
                 creaseShading={0.5}
-                fontSize="clamp(84px, 22.5vw, 340px)"
+                fontSize="var(--brd-brands-fs, clamp(84px, 22.5vw, 340px))"
                 fontWeight={900}
                 className="brd-txt-brands"
               />

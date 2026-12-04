@@ -5,7 +5,7 @@
 // front every few seconds, best first. Whichever offer is in front lights up its supplier on the radar, with a route
 // drawn from the café to it. Visitors can drag or fling the front offer away, or click one behind to bring it
 // forward; hovering a card pauses the deal. Plays while on screen; with reduced motion it shows the dealt stack.
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Check, GradientMark, inr } from '@/components/supplier/bento/shared';
 import CardSwap, { Card } from '@/components/ui/CardSwap';
 import type { FilmState } from '../CafeBento';
@@ -46,16 +46,23 @@ export function StockFilm({ run, still }: FilmState) {
   const [phase, setPhase] = useState<'type' | 'scan' | 'offers'>(still ? 'offers' : 'type');
   const [chars, setChars] = useState(still ? ASK.length : 0);
   const [front, setFront] = useState(0);
+  // (the phase is read through a ref: as a dependency, the turn to 'scan' restarted the timeline, so the sent
+  // request typed itself out again and the offers came at 5.2 s instead of 3.3 s)
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
   useEffect(() => {
     if (still) { setPhase('offers'); setChars(ASK.length); return; }
-    if (!run || phase === 'offers') return;
+    if (!run || phaseRef.current === 'offers') return;
+    // from the top each time it starts playing (it stops when it goes off screen before the offers are in)
+    setPhase('type');
+    setChars(0);
     let n = 0;
     const ts: number[] = [];
     const typer = window.setInterval(() => { n += 1; setChars(n); if (n >= ASK.length) clearInterval(typer); }, 38);
     ts.push(window.setTimeout(() => setPhase('scan'), 1900));
     ts.push(window.setTimeout(() => setPhase('offers'), 3300));
     return () => { clearInterval(typer); ts.forEach(clearTimeout); };
-  }, [run, still, phase]);
+  }, [run, still]);
   const sent = phase !== 'type';
   const offers = phase === 'offers';
   const [fx, fy] = pos(NEAR[front].a, NEAR[front].r);

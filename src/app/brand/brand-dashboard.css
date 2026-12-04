@@ -1653,7 +1653,6 @@
   }
 
   .bdb-viewport-frame {
-    transform: none !important;
     height: auto;
   }
 
@@ -2992,4 +2991,887 @@
   border-radius: 3px;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   SMALLER SCREENS. These come last on purpose: the RestroFlow rules above set fixed columns and heights that
+   would otherwise win over the responsive block in section 6. Desktop (1024px and up) is untouched.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* the phone's tab bar (BrandDashboard.tsx); wider screens show every view at once */
+.bdb-tabs {
+  display: none;
+}
+
+/* ─── A tablet (768–1023px): the map across the top, then the two columns side by side ─── */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .bdb-main-content {
+    height: auto;
+  }
+
+  /* the frame's height is its content's here, so the rail stretches to it rather than taking 100% of nothing */
+  .bdb-nav-rail {
+    height: auto;
+    align-self: stretch;
+  }
+
+  .bdb-kpi-modular-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px 14px 8px;
+  }
+
+  .bdb-body-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "map map" "left right";
+    gap: 10px;
+    padding: 0 14px 14px;
+  }
+
+  .bdb-col-left {
+    grid-area: left;
+  }
+
+  .bdb-col-center {
+    grid-area: map;
+    height: auto;
+  }
+
+  .bdb-col-right {
+    grid-area: right;
+  }
+
+  .bdb-col-center .bdb-map-card {
+    height: 400px !important;
+  }
+}
+
+/* ─── A phone (767px and under): the dashboard as a phone app ───
+   The app bar, the four KPIs two by two, a tab bar, and one view at a time below it in a fixed window, so the
+   page never jumps as the views change. Type is set larger than the desktop's, since a view has the width to
+   itself. */
+@media (max-width: 767px) {
+  .bdb-pin-wrap {
+    padding: 28px 0 4px;
+  }
+
+  .bdb-container {
+    padding: 0 14px;
+  }
+
+  .bdb-title {
+    font-size: clamp(28px, 8.6vw, 36px);
+    margin-bottom: 22px;
+    text-wrap: balance;
+  }
+
+  .bdb-stage-3d {
+    perspective: 900px;
+  }
+
+  .bdb-dashboard-backlight {
+    width: 92%;
+    height: 72%;
+    filter: blur(40px);
+  }
+
+  .bdb-viewport-frame {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    border-radius: 20px;
+  }
+
+  .bdb-nav-rail {
+    display: none;
+  }
+
+  .bdb-main-content {
+    height: auto;
+  }
+
+  /* the app bar: the portal and the campaign, its status, and who's signed in */
+  .bdb-top-app-bar {
+    height: 56px;
+    padding: 0 12px 0 16px;
+    gap: 10px;
+  }
+
+  .bdb-header-brand-info {
+    min-width: 0;
+  }
+
+  .bdb-header-brand-title {
+    font-size: 14.5px;
+  }
+
+  .bdb-header-brand-sub {
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bdb-header-search-pill,
+  .bdb-user-profile-text {
+    display: none;
+  }
+
+  .bdb-header-right-group {
+    flex-shrink: 0;
+    gap: 8px;
+  }
+
+  .bdb-live-status-pill {
+    gap: 6px;
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+
+  .bdb-status-pulse-dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .bdb-user-profile-pill {
+    padding: 2px;
+  }
+
+  .bdb-user-profile-avatar {
+    width: 28px;
+    height: 28px;
+    font-size: 10px;
+  }
+
+  /* the KPIs, two by two: the label, the figure, its note, and the little chart in the corner */
+  .bdb-kpi-modular-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 12px 12px 0;
+  }
+
+  .bdb-kpi-card {
+    position: relative;
+    height: auto;
+    min-height: 98px;
+    padding: 12px;
+    justify-content: flex-start;
+    gap: 10px;
+    border-radius: 14px;
+  }
+
+  .bdb-kpi-card-top {
+    align-items: flex-start;
+    padding-right: 48px;
+  }
+
+  .bdb-kpi-title-left {
+    align-items: flex-start;
+    min-width: 0;
+  }
+
+  .bdb-kpi-icon-pill {
+    width: 20px;
+    height: 20px;
+  }
+
+  .bdb-kpi-card-title {
+    font-size: 9px;
+    line-height: 1.25;
+    white-space: normal;
+  }
+
+  .bdb-kpi-card-badge {
+    display: none;
+  }
+
+  .bdb-kpi-viz {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+  }
+
+  .bdb-kpi-viz > svg {
+    width: 44px;
+    height: auto;
+  }
+
+  .bdb-kpi-val-group {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .bdb-kpi-main-val {
+    font-size: 21px;
+    white-space: nowrap;
+  }
+
+  .bdb-kpi-unit {
+    font-size: 11.5px;
+  }
+
+  .bdb-kpi-sub-pill {
+    padding: 2px 6px;
+    font-size: 9.5px;
+  }
+
+  /* the tab bar: a segmented control; while it plays, a bar fills under the current tab */
+  .bdb-tabs {
+    display: flex;
+    gap: 2px;
+    margin: 12px 12px 0;
+    padding: 3px;
+    border-radius: 12px;
+    background: #F1EEF6;
+    border: 1px solid #E9E4F1;
+  }
+
+  .bdb-tabs button {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 36px;
+    padding: 0 4px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 650;
+    color: #77727F;
+    white-space: nowrap;
+    transition: background 0.25s, color 0.25s, box-shadow 0.25s;
+  }
+
+  .bdb-tabs button.is-on {
+    background: #FFFFFF;
+    color: #19171E;
+    box-shadow: 0 1px 2px rgba(21, 17, 29, 0.08), 0 0 0 1px rgba(21, 17, 29, 0.04);
+  }
+
+  .bdb-tabs button:focus-visible {
+    outline: 2px solid #6B33D3;
+    outline-offset: 1px;
+  }
+
+  .bdb-tabs i {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 4px;
+    height: 2px;
+    border-radius: 2px;
+    background: #6B33D3;
+    transform: scaleX(0);
+    transform-origin: left;
+    opacity: 0;
+  }
+
+  .bdb-tabs.is-auto i {
+    opacity: 1;
+    animation-name: bdbTabFill;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+  }
+
+  /* one view at a time, in a window of fixed height: the others wait, hidden, in the same cell */
+  .bdb-body-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    flex: none;
+    height: 368px;
+    gap: 0;
+    padding: 10px 12px 12px;
+  }
+
+  .bdb-col {
+    display: contents;
+  }
+
+  .bdb-card {
+    grid-area: 1 / 1;
+    height: auto !important;
+    min-height: 0;
+    padding: 14px;
+    border-radius: 16px;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(12px);
+    /* the view going out fades quickly, so the two never sit half-seen over each other */
+    transition: opacity 0.16s ease, transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.4s;
+  }
+
+  /* the view coming in waits a beat for the old one to clear, then rises into place */
+  .bdb-body-grid[data-tab="map"] .bdb-map-card,
+  .bdb-body-grid[data-tab="funnel"] .bdb-funnel-card,
+  .bdb-body-grid[data-tab="reorders"] .bdb-reorder-card,
+  .bdb-body-grid[data-tab="feedback"] .bdb-feedback-card,
+  .bdb-body-grid[data-tab="live"] .bdb-activity-card {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    transition: opacity 0.34s ease 0.1s, transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s, visibility 0s linear 0s;
+  }
+
+  .bdb-card-header {
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+  }
+
+  .bdb-card-title {
+    font-size: 15px;
+  }
+
+  .bdb-card-sub {
+    font-size: 11px;
+  }
+
+  .bdb-card-meta-pill {
+    padding: 3px 8px;
+    border-radius: 7px;
+    font-size: 10.5px;
+  }
+
+  /* Funnel: five stages, each a row with its bar */
+  .bdb-funnel-list {
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .bdb-funnel-row {
+    grid-template-columns: 104px minmax(0, 1fr) 78px;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: 10px;
+  }
+
+  .bdb-f-left {
+    gap: 7px;
+  }
+
+  .bdb-f-idx {
+    font-size: 10px;
+  }
+
+  .bdb-f-name {
+    font-size: 12.5px;
+  }
+
+  .bdb-f-bar-wrap {
+    height: 6px;
+  }
+
+  .bdb-f-metrics {
+    gap: 6px;
+  }
+
+  .bdb-f-count {
+    font-size: 13px;
+  }
+
+  .bdb-f-pct {
+    font-size: 10.5px;
+  }
+
+  /* Reorders: the week's litres, the six weeks as bars (the tag over the current one clears the figures) */
+  .bdb-reorder-headline {
+    margin-bottom: 0;
+  }
+
+  .bdb-rh-number {
+    font-size: 26px;
+  }
+
+  .bdb-rh-period,
+  .bdb-rh-cafes {
+    font-size: 11px;
+  }
+
+  .bdb-bars-stage {
+    margin: 26px 0 10px;
+  }
+
+  .bdb-bars-grid {
+    height: 118px;
+    gap: 10px;
+  }
+
+  .bdb-bar-col {
+    gap: 6px;
+  }
+
+  .bdb-bar-track,
+  .bdb-bar-fill {
+    border-radius: 6px 6px 0 0;
+  }
+
+  .bdb-bar-label {
+    font-size: 10.5px;
+  }
+
+  .bdb-bar-floating-tag {
+    top: -21px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 10px;
+  }
+
+  .bdb-reorder-stat-row {
+    padding: 8px 10px;
+    border-radius: 9px;
+    font-size: 11px;
+  }
+
+  /* Feedback: the four ratings, and a barista's word */
+  .bdb-feedback-header-badge {
+    padding: 3px 9px;
+  }
+
+  .bdb-overall-stars {
+    font-size: 14px;
+  }
+
+  .bdb-overall-max {
+    font-size: 10.5px;
+  }
+
+  .bdb-feedback-list {
+    gap: 12px;
+    margin: 0 0 12px;
+  }
+
+  .bdb-attr-compact {
+    gap: 6px;
+  }
+
+  .bdb-attr-name,
+  .bdb-attr-num {
+    font-size: 12.5px;
+  }
+
+  .bdb-attr-track {
+    height: 5px;
+  }
+
+  .bdb-quote-card {
+    gap: 4px;
+    padding: 10px 12px;
+    border-radius: 10px;
+  }
+
+  .bdb-quote-text {
+    font-size: 12px;
+  }
+
+  .bdb-quote-author {
+    font-size: 10.5px;
+  }
+
+  /* Live: the latest dispatches and orders, on a timeline */
+  .bdb-live-tag {
+    gap: 5px;
+    padding: 3px 9px;
+    font-size: 10.5px;
+  }
+
+  .bdb-live-dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .bdb-telemetry-feed {
+    justify-content: flex-start;
+    gap: 22px;
+    padding-top: 6px;
+  }
+
+  .bdb-telemetry-row {
+    gap: 12px;
+  }
+
+  .bdb-timeline-marker,
+  .bdb-timeline-dot {
+    width: 32px;
+  }
+
+  .bdb-timeline-dot {
+    height: 32px;
+  }
+
+  .bdb-timeline-dot svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .bdb-timeline-line {
+    top: 32px;
+    bottom: -22px;
+  }
+
+  .bdb-timeline-body {
+    gap: 4px;
+  }
+
+  .bdb-timeline-title {
+    font-size: 13px;
+  }
+
+  .bdb-timeline-time {
+    font-size: 10.5px;
+  }
+
+  .bdb-timeline-cafe {
+    font-size: 11.5px;
+  }
+
+  .bdb-timeline-badge {
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 10px;
+  }
+
+  /* Map: the legend under the title, controls sized for a finger, and the picked café docked below */
+  .bdb-map-card .bdb-card-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .bdb-map-card .bdb-card-sub {
+    display: none;
+  }
+
+  .bdb-map-legend {
+    gap: 14px;
+  }
+
+  .bdb-legend-item {
+    gap: 5px;
+    font-size: 10.5px;
+  }
+
+  .bdb-legend-dot {
+    width: 8px;
+    height: 8px;
+  }
+
+  .bdb-map-stage {
+    border-radius: 12px;
+  }
+
+  .bdb-location-pill,
+  .bdb-basemap-btn,
+  .bdb-ctrl-pipe {
+    display: none;
+  }
+
+  .bdb-mode-btn,
+  .bdb-recenter-btn {
+    padding: 5px 10px;
+    font-size: 10.5px;
+  }
+
+  /* Reset over the zoom pair, so the right-hand controls stay clear of the mode toggle on the narrowest phones */
+  .bdb-map-ctrl-top-right {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .bdb-zoom-ctrl {
+    flex-direction: row;
+    border-radius: 999px;
+  }
+
+  .bdb-zoom-btn {
+    width: 30px;
+    height: 26px;
+    font-size: 14px;
+  }
+
+  .bdb-zoom-btn:first-child {
+    border-bottom: 0;
+    border-right: 1px solid #EAE6F2;
+  }
+
+  .bdb-lcluster {
+    width: 26px;
+    height: 26px;
+  }
+
+  .bdb-lcluster-count {
+    font-size: 10.5px;
+  }
+
+  /* the picked café, docked: its name and status, then its figures on one line (they explain themselves) */
+  .bdb-cafe-dock-card {
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+    padding: 7px 10px 8px;
+    border-radius: 10px;
+  }
+
+  .bdb-dock-header {
+    gap: 8px;
+    margin-bottom: 5px;
+    padding-bottom: 5px;
+  }
+
+  .bdb-dock-name {
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .bdb-dock-area {
+    display: none;
+  }
+
+  .bdb-dock-status {
+    font-size: 9.5px;
+    white-space: nowrap;
+  }
+
+  .bdb-dock-quote,
+  .bdb-dock-label,
+  .bdb-dock-stat:nth-child(n + 4) {
+    display: none;
+  }
+
+  .bdb-dock-details {
+    display: flex;
+    align-items: center;
+    gap: 0;
+  }
+
+  .bdb-dock-stat {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .bdb-dock-stat + .bdb-dock-stat::before {
+    content: "·";
+    margin: 0 7px;
+    color: #ABA5B6;
+  }
+
+  .bdb-dock-val {
+    font-size: 11.5px;
+  }
+}
+
+@keyframes bdbTabFill {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  .bdb-card {
+    transition: none;
+  }
+}
+
+/* ─── Motion on a phone or tablet ───────────────────────────────────────────
+   The app tips up out of the page and settles as it scrolls into view, its purple backlight coming up as it lands:
+   tied to the scroll on the compositor (BrandDashboard falls back to GSAP where the browser can't). On a phone,
+   each view plays its own entrance when its tab opens (the selectors only match while it's open, so it replays each
+   time): the funnel's stages slide in and their bars grow, the weeks' bars rise in turn and the current week's tag
+   pops, the ratings fill, the live events arrive one by one, and the picked café's card slides up on the map. */
+@media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .bdb-viewport-frame {
+      transform-origin: 50% 0%;
+      animation: bdbRise linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 30%;
+    }
+
+    .bdb-dashboard-backlight {
+      animation: bdbGlow linear both;
+      animation-timeline: view();
+      animation-range: cover 14% cover 38%;
+    }
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .bdb-funnel-row:nth-child(1), .bdb-bar-col:nth-child(1), .bdb-attr-compact:nth-child(1), .bdb-telemetry-row:nth-child(1) { --d: 0.06s; }
+  .bdb-funnel-row:nth-child(2), .bdb-bar-col:nth-child(2), .bdb-attr-compact:nth-child(2), .bdb-telemetry-row:nth-child(2) { --d: 0.13s; }
+  .bdb-funnel-row:nth-child(3), .bdb-bar-col:nth-child(3), .bdb-attr-compact:nth-child(3), .bdb-telemetry-row:nth-child(3) { --d: 0.2s; }
+  .bdb-funnel-row:nth-child(4), .bdb-bar-col:nth-child(4), .bdb-attr-compact:nth-child(4) { --d: 0.27s; }
+  .bdb-funnel-row:nth-child(5), .bdb-bar-col:nth-child(5) { --d: 0.34s; }
+  .bdb-bar-col:nth-child(6) { --d: 0.41s; }
+
+  .bdb-body-grid[data-tab="funnel"] .bdb-funnel-row,
+  .bdb-body-grid[data-tab="live"] .bdb-telemetry-row {
+    animation: bdbRowIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d, 0s) both;
+  }
+
+  .bdb-body-grid[data-tab="funnel"] .bdb-f-bar-fill {
+    transform-origin: left center;
+    animation: bdbGrowX 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--d, 0s) + 0.12s) both;
+  }
+
+  .bdb-body-grid[data-tab="reorders"] .bdb-reorder-headline {
+    animation: bdbRowIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.04s both;
+  }
+
+  .bdb-body-grid[data-tab="reorders"] .bdb-bar-fill {
+    transform-origin: center bottom;
+    animation: bdbGrowY 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d, 0s) both;
+  }
+
+  .bdb-body-grid[data-tab="reorders"] .bdb-bar-floating-tag {
+    animation: bdbTagPop 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) 0.6s both;
+  }
+
+  .bdb-body-grid[data-tab="feedback"] .bdb-attr-fill {
+    transform-origin: left center;
+    animation: bdbGrowX 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d, 0s) both;
+  }
+
+  .bdb-body-grid[data-tab="feedback"] .bdb-quote-card {
+    animation: bdbRowIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.42s both;
+  }
+
+  .bdb-body-grid[data-tab="map"] .bdb-cafe-dock-card {
+    animation: bdbRowIn 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s both;
+  }
+}
+
+@keyframes bdbRise {
+  from {
+    opacity: 0.3;
+    transform: translate3d(0, 64px, 0) rotateX(14deg) scale(0.94);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes bdbGlow {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bdbRowIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes bdbGrowX {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes bdbGrowY {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes bdbTagPop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(6px) scale(0.8);
+  }
+}
+
+/* ─── A phone, more ──────────────────────────────────────────────────────────
+   The map zoomed out to the whole city shows its corridors' counts only; the cafés' own dots heap on top of them
+   there (DelhiRealMap sets .is-far below about 10.8). The tabs answer a press, without the browser's tap flash.
+   On a short phone (780px tall or less) the KPIs and the view window tighten, so the whole app fits under the
+   navbar at once. */
+@media (max-width: 767px) {
+  .bdb-real-map-container.is-far .bdb-lmarker-wrap {
+    display: none;
+  }
+
+  .bdb-tabs button {
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.25s, color 0.25s, box-shadow 0.25s, transform 0.15s;
+  }
+
+  .bdb-tabs button:active {
+    transform: scale(0.95);
+  }
+}
+
+@media (max-width: 767px) and (max-height: 780px) {
+  .bdb-pin-wrap {
+    padding-top: 16px;
+  }
+
+  .bdb-title {
+    margin-bottom: 16px;
+  }
+
+  .bdb-top-app-bar {
+    height: 50px;
+  }
+
+  .bdb-kpi-modular-grid {
+    gap: 7px;
+    padding: 10px 10px 0;
+  }
+
+  .bdb-kpi-card {
+    min-height: 88px;
+    padding: 10px 11px;
+    gap: 7px;
+  }
+
+  .bdb-kpi-main-val {
+    font-size: 19px;
+  }
+
+  .bdb-tabs {
+    margin: 10px 10px 0;
+  }
+
+  .bdb-tabs button {
+    height: 34px;
+  }
+
+  .bdb-body-grid {
+    height: 326px;
+    padding: 8px 10px 10px;
+  }
+
+  .bdb-card {
+    padding: 12px;
+  }
+
+  .bdb-card-header {
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+  }
+
+  .bdb-funnel-row {
+    padding: 7px 9px;
+  }
+
+  .bdb-bars-grid {
+    height: 96px;
+  }
+
+  .bdb-bars-stage {
+    margin: 22px 0 8px;
+  }
+
+  .bdb-feedback-list {
+    gap: 9px;
+    margin-bottom: 10px;
+  }
+
+  .bdb-telemetry-feed {
+    gap: 16px;
+  }
 }

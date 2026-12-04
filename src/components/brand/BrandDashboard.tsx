@@ -482,6 +482,19 @@ const WEEKLY_CHART = [
   { week: 'W6', litres: 940, cafes: 27, x: 248, y: 6, projected: true },
 ];
 
+// On a phone the dashboard is a phone app: the KPIs, then one view at a time under a tab bar. The tabs play through
+// by themselves (a bar fills under the current one) while the dashboard is on screen, until a tab is tapped.
+const PHONE_TABS = [
+  { id: 'map', label: 'Map' },
+  { id: 'funnel', label: 'Funnel' },
+  { id: 'reorders', label: 'Reorders' },
+  { id: 'feedback', label: 'Feedback' },
+  { id: 'live', label: 'Live' },
+] as const;
+type PhoneTab = (typeof PHONE_TABS)[number]['id'];
+const TAB_MS = 5200;
+const PHONE_MQ = '(max-width: 767px)';
+
 const RECENT_ACTIVITIES = [
   {
     id: 'a1',
@@ -809,6 +822,30 @@ export function BrandDashboard() {
   const [activeWeekIndex, setActiveWeekIndex] = useState<number>(4); // W5 (current)
   const [isMobile, setIsMobile] = useState<boolean>(false);
   const [mapViewMode, setMapViewMode] = useState<'corridors' | 'routes'>('corridors');
+  const [tab, setTab] = useState<PhoneTab>('map');
+  const [tabHeld, setTabHeld] = useState(false);
+  const [tabRun, setTabRun] = useState(false);
+  // The live map (Leaflet, and its tiles) starts once the dashboard is within a couple of screens, or a few seconds
+  // after the page has loaded, whichever comes first: not while the hero's intro is playing.
+  const [mapOn, setMapOn] = useState(false);
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el) return;
+    let timer = 0, idle = 0;
+    const go = () => { setMapOn(true); io.disconnect(); clearTimeout(timer); window.removeEventListener('load', later); };
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) go(); }, { rootMargin: '1400px 0px' });
+    // in a quiet moment (an idle callback) once the intro has had its time
+    const quiet = () => { idle = window.requestIdleCallback ? window.requestIdleCallback(go, { timeout: 2000 }) : window.setTimeout(go, 100); };
+    const later = () => { timer = window.setTimeout(quiet, 3000); };
+    io.observe(el);
+    if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
+    return () => {
+      io.disconnect();
+      clearTimeout(timer);
+      window.removeEventListener('load', later);
+      if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else clearTimeout(idle);
+    };
+  }, []);
 
   // Resize listener
   useEffect(() => {
@@ -819,6 +856,27 @@ export function BrandDashboard() {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  // the phone tabs play only while the tab bar is showing and the dashboard is mostly on screen
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const mq = window.matchMedia(PHONE_MQ);
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let seen = false;
+    const sync = () => setTabRun(mq.matches && seen && !calm);
+    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; sync(); }, { threshold: 0.4 });
+    io.observe(frame);
+    mq.addEventListener('change', sync);
+    return () => { io.disconnect(); mq.removeEventListener('change', sync); };
+  }, []);
+  useEffect(() => {
+    if (!tabRun || tabHeld) return;
+    const id = window.setTimeout(() => {
+      setTab((t) => PHONE_TABS[(PHONE_TABS.findIndex((x) => x.id === t) + 1) % PHONE_TABS.length].id);
+    }, TAB_MS);
+    return () => window.clearTimeout(id);
+  }, [tab, tabRun, tabHeld]);
 
   // Scroll-driven 3D entrance: Dashboard comes into the screen as you scroll down
   useIsomorphicLayoutEffect(() => {
@@ -832,7 +890,21 @@ export function BrandDashboard() {
       gsap.set(frame, { clearProps: 'all' });
       const backlight = section.querySelector('.bdb-dashboard-backlight');
       if (backlight) gsap.set(backlight, { opacity: 1, scale: 1 });
-      return;
+      // A phone or tablet: nothing pins; the app tips up out of the page and settles as it scrolls into view. Where
+      // the browser can tie an animation to the scroll itself, brand-dashboard.css does it (on the compositor, with
+      // no script on each scroll); elsewhere GSAP does.
+      if (prefersReducedMotion || CSS.supports('animation-timeline: view()')) return;
+      const ctx = gsap.context(() => {
+        gsap.fromTo(
+          frame,
+          { y: 64, rotateX: 14, scale: 0.94, opacity: 0.3, transformOrigin: '50% 0%' },
+          {
+            y: 0, rotateX: 0, scale: 1, opacity: 1, ease: 'none',
+            scrollTrigger: { trigger: frame, start: 'top 100%', end: 'top 45%', scrub: 0.5, invalidateOnRefresh: true },
+          }
+        );
+      }, section);
+      return () => ctx.revert();
     }
 
     const ctx = gsap.context(() => {
@@ -1136,8 +1208,25 @@ export function BrandDashboard() {
                 </div>
               </div>
 
+              {/* ─── A phone's tab bar: one view at a time below (hidden on wider screens, where all show) ─── */}
+              <div className={`bdb-tabs${tabRun && !tabHeld ? ' is-auto' : ''}`} role="tablist" aria-label="Dashboard views">
+                {PHONE_TABS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t.id}
+                    className={tab === t.id ? 'is-on' : undefined}
+                    onClick={() => { setTab(t.id); setTabHeld(true); }}
+                  >
+                    {t.label}
+                    {tab === t.id && <i key={`${tab}-${tabRun}`} aria-hidden="true" style={{ animationDuration: `${TAB_MS}ms` }} />}
+                  </button>
+                ))}
+              </div>
+
               {/* ─── 4. Main 3-Column Body Grid (RestroFlow Clean SaaS Proportions) ─── */}
-              <div className="bdb-body-grid">
+              <div className="bdb-body-grid" data-tab={tab}>
                 {/* ═══════════════════════════════════════════════════════════
                     COLUMN 1: CONVERSION FUNNEL & REORDER VOLUME
                     ═══════════════════════════════════════════════════════════ */}
@@ -1268,15 +1357,22 @@ export function BrandDashboard() {
 
                     {/* Real Leaflet Map Container */}
                     <div className="bdb-map-stage">
-                      <DelhiRealMap
-                        cafes={DELHI_MARKERS}
-                        selectedCafe={selectedCafe}
-                        onSelectCafe={setSelectedCafe}
-                        hoveredCafe={hoveredMarker}
-                        onHoverCafe={setHoveredMarker}
-                        mapViewMode={mapViewMode}
-                        onChangeViewMode={setMapViewMode}
-                      />
+                      {mapOn ? (
+                        <DelhiRealMap
+                          cafes={DELHI_MARKERS}
+                          selectedCafe={selectedCafe}
+                          onSelectCafe={setSelectedCafe}
+                          hoveredCafe={hoveredMarker}
+                          onHoverCafe={setHoveredMarker}
+                          mapViewMode={mapViewMode}
+                          onChangeViewMode={setMapViewMode}
+                        />
+                      ) : (
+                        <div className="bdb-real-map-loading">
+                          <div className="bdb-map-spinner" />
+                          <span>Loading Delhi NCR Live GIS...</span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

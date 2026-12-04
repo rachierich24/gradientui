@@ -454,6 +454,8 @@
 @media (max-width: 1100px) {
   .cbx-row, .cbx-row[class*="is-wide-"] { grid-template-columns: 1fr 1fr; }
   .cbx-gst-film.is-open .cbx-gst-drift { left: 0; opacity: 0; }
+  /* (hidden while the panel is open, so they wait) */
+  .cbx-gst-film.is-open .cbx-drifter { animation-play-state: paused; }
   .cbx-gst-panel { width: auto; right: 0; }
   .cbx-col-price { grid-column: 1 / -1; order: -1; }
   .cbx-rings-left, .cbx-rings-right { display: none; }
@@ -461,7 +463,12 @@
   .cbx-pill { left: calc(21% + 150px); }
 }
 @media (max-width: 900px) {
-  .cbx-stock-film .cbx-radar, .cbx-near-count { display: none; }
+  .cbx-near-count { display: none; }
+  /* the neighbourhood sits in the middle of the film here, under the request: it's what fills the card while the
+     request is typed and the area is scanned, and it fades once the offers are dealt over it */
+  .cbx-stock-film .cbx-radar { left: 50%; top: 58%; transition: opacity .5s ease; }
+  .cbx-stock-film.is-offers .cbx-radar { opacity: 0; }
+  .cbx-stock-film:not(.is-scan) .cbx-sweep, .cbx-stock-film.is-offers .cbx-radar * { animation-play-state: paused; }
   .cbx-offers { left: 50%; right: auto; top: 58%; width: min(560px, 100%); max-width: none; height: 380px; transform: translate(-50%, -50%); }
   .cbx-wide { grid-template-columns: 1fr; }
   .cbx-wide-copy { padding: 32px 28px 0; justify-content: flex-start; }
@@ -484,16 +491,28 @@
   .cbx-h { margin-bottom: 36px; }
   .cbx-row, .cbx-row[class*="is-wide-"] { grid-template-columns: 1fr; }
   .cbx-tile { height: 400px; }
+  /* the distributor's checks need the desktop height, or the assistant's input covers the last one */
+  .cbx-col-verified .cbx-tile { height: 440px; }
   .cbx-orb-slot { transform: translate(-50%, -50%) rotate(var(--a)) translateY(-156px); }
   .cbx-orb-label { min-width: 0; padding: 8px 13px; font-size: 12.5px; }
   .cbx-ask { font-size: 15px; }
   .cbx-ask { width: auto; right: 4%; }
   .cbx-overlay { padding: 12px; }
-  .cbx-modal { height: calc(100vh - 24px); }
+  /* (the visible height: 100vh is the tallest the screen gets, with the browser's bars hidden) */
+  .cbx-modal { height: calc(100vh - 24px); height: calc(100dvh - 24px); }
+  .cbx-arrow { -webkit-tap-highlight-color: transparent; }
   .cbx-modal-body { grid-template-columns: 1fr; gap: 0; overflow-y: auto; }
   .cbx-modal-copy { padding: 18px 24px 8px; }
   .cbx-modal-cta { margin-top: 22px; }
   .cbx-modal-stage { min-height: 460px; margin: 16px; }
+  /* (balanced, so "out." doesn't end up on a line of its own) */
+  .cbx-wide-copy h3 { text-wrap: balance; }
+  /* the lit arcs turn without their glow on a phone: a blur on a turning layer is redone by the GPU on every frame */
+  .cbx-rings i.is-lit::after { filter: none; }
+}
+@media (max-width: 400px) {
+  /* the radar's outer ring is wider than the card here */
+  .cbx-stock-film .cbx-radar { scale: .86; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cbx-rings i.is-lit::after, .cbx-orb, .cbx-drifter, .cbx-sweep, .cbx-route line, .cbx-near.is-best i, .cbx-caret { animation: none; }

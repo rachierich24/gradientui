@@ -15,13 +15,32 @@ const COLOR_ACTIVE_FILL = 0x6B33D3;
 const COLOR_ACTIVE_EMISSIVE = 0x4a1fa0;
 const COLOR_ACTIVE_EDGE = 0xd9c6fa;
 
-// a renderer, or null where WebGL isn't available (the tile then stays empty instead of taking the page down)
+// a renderer, or null where WebGL isn't available (the tile then stays empty instead of taking the page down).
+// Touch screens draw at 1.5× at most: the pieces are small, and the phone has a page to scroll.
 function createRenderer(canvas: HTMLCanvasElement) {
   try {
-    return new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2));
+    return r;
   } catch {
     return null;
   }
+}
+
+// Calls `frame` every animation frame while `el` is on screen (or about to be), and not at all while it's off it,
+// so the three pieces don't keep drawing for the rest of the page. Returns the stop.
+function runWhileVisible(el: Element, frame: () => void) {
+  let id = 0, on = false;
+  const tick = () => { id = requestAnimationFrame(tick); frame(); };
+  const io = new IntersectionObserver(([e]) => {
+    if (e.isIntersecting === on) return;
+    on = e.isIntersecting;
+    cancelAnimationFrame(id);
+    if (on) tick();
+  }, { rootMargin: '120px 0px' });
+  io.observe(el);
+  return () => { io.disconnect(); cancelAnimationFrame(id); };
 }
 
 function createIsometricCamera(width: number, height: number, distance: number = 3.6) {
@@ -88,7 +107,6 @@ export function DemandStrata3D({ isHovered = false, activeIdx = 4 }: DemandStrat
     const renderer = createRenderer(canvas);
     if (!renderer) return;
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     const scene = new THREE.Scene();
     const camera = createIsometricCamera(width, height, 3.5);
@@ -183,11 +201,9 @@ export function DemandStrata3D({ isHovered = false, activeIdx = 4 }: DemandStrat
     });
 
     // Animation Loop
-    let animId = 0;
     const clock = new THREE.Clock();
 
     const animate = () => {
-      animId = requestAnimationFrame(animate);
       const time = clock.getElapsedTime();
 
       // Mouse Parallax Smooth Lerp
@@ -219,7 +235,10 @@ export function DemandStrata3D({ isHovered = false, activeIdx = 4 }: DemandStrat
       renderer.render(scene, camera);
     };
 
+    // one frame now, while the page is idle: three.js compiles its shaders on the first render, and that would
+    // otherwise land mid-scroll, the moment the piece first comes into view
     animate();
+    const stop = runWhileVisible(container, animate);
 
     // Resize Handler
     const handleResize = () => {
@@ -238,7 +257,7 @@ export function DemandStrata3D({ isHovered = false, activeIdx = 4 }: DemandStrat
     window.addEventListener('resize', handleResize);
 
     return () => {
-      cancelAnimationFrame(animId);
+      stop();
       container.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', handleResize);
       renderer.dispose();
@@ -295,7 +314,6 @@ export function CafeDiscovery3D({ isHovered = false, activeVenueIdx = 0 }: CafeD
     const renderer = createRenderer(canvas);
     if (!renderer) return;
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     const scene = new THREE.Scene();
     const camera = createIsometricCamera(width, height, 3.6);
@@ -417,11 +435,9 @@ export function CafeDiscovery3D({ isHovered = false, activeVenueIdx = 0 }: CafeD
     });
 
     // Animation Loop
-    let animId = 0;
     const clock = new THREE.Clock();
 
     const animate = () => {
-      animId = requestAnimationFrame(animate);
       const time = clock.getElapsedTime();
 
       // Mouse Parallax Smooth Lerp
@@ -468,7 +484,10 @@ export function CafeDiscovery3D({ isHovered = false, activeVenueIdx = 0 }: CafeD
       renderer.render(scene, camera);
     };
 
+    // one frame now, while the page is idle: three.js compiles its shaders on the first render, and that would
+    // otherwise land mid-scroll, the moment the piece first comes into view
     animate();
+    const stop = runWhileVisible(container, animate);
 
     const handleResize = () => {
       if (!container) return;
@@ -486,7 +505,7 @@ export function CafeDiscovery3D({ isHovered = false, activeVenueIdx = 0 }: CafeD
     window.addEventListener('resize', handleResize);
 
     return () => {
-      cancelAnimationFrame(animId);
+      stop();
       container.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', handleResize);
       renderer.dispose();
@@ -548,7 +567,6 @@ export function OrderVelocity3D({
     const renderer = createRenderer(canvas);
     if (!renderer) return;
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     const scene = new THREE.Scene();
     const camera = createIsometricCamera(width, height, 3.6);
@@ -646,11 +664,9 @@ export function OrderVelocity3D({
     container.addEventListener('click', onClick);
 
     // Animation Loop
-    let animId = 0;
     const clock = new THREE.Clock();
 
     const animate = () => {
-      animId = requestAnimationFrame(animate);
       const time = clock.getElapsedTime();
 
       // Mouse Parallax Smooth Lerp
@@ -687,7 +703,10 @@ export function OrderVelocity3D({
       renderer.render(scene, camera);
     };
 
+    // one frame now, while the page is idle: three.js compiles its shaders on the first render, and that would
+    // otherwise land mid-scroll, the moment the piece first comes into view
     animate();
+    const stop = runWhileVisible(container, animate);
 
     const handleResize = () => {
       if (!container) return;
@@ -705,7 +724,7 @@ export function OrderVelocity3D({
     window.addEventListener('resize', handleResize);
 
     return () => {
-      cancelAnimationFrame(animId);
+      stop();
       container.removeEventListener('pointermove', onPointerMove);
       container.removeEventListener('click', onClick);
       window.removeEventListener('resize', handleResize);

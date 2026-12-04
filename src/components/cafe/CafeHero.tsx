@@ -12,7 +12,8 @@
 //            staggered 0 / 100 / 220 / 320 ms).
 //   3800 ms  the subhead fades up 16 px (0.6 s), and its word starts changing every 1.5 s (0.25 s out, swap,
 //            0.25 s in; the box eases to the new word's width in 0.35 s).
-//   5400 ms  done; the page scrolls again (it's held at the top while the intro plays).
+//   5400 ms  done; the page scrolls again (it's held at the top while the intro plays). On a touch screen the first
+//            touch hurries the rest of it along and frees the page at once.
 //
 // Scrolling then lifts the hero into an inset card (10 px sides, 42 px lower corners, over the first 150 px), and
 // the phone falls back: it tilts away (0.018° per px, up to 7°) and lags the page (0.28× the scroll; on phones
@@ -61,48 +62,84 @@ export function CafeHero() {
     const lenis = () => (window as unknown as { lenis?: LenisLike }).lenis;
     const raf = requestAnimationFrame(() => lenis()?.stop?.());   // Lenis is created after this effect runs
     const at = (ms: number, fn: () => void) => window.setTimeout(fn, ms);
+    const release = () => {
+      hero.classList.remove('is-intro', 'is-free', 'p1', 'p2', 'p3', 'p4');
+      lenis()?.start?.();
+    };
     const timers = [
       at(400, () => hero.classList.add('p1')),
       at(1800, () => hero.classList.add('p2')),
       at(3200, () => { hero.classList.add('p3'); setAppOn(true); }),
       at(3800, () => { hero.classList.add('p4'); setWordsOn(true); }),
-      at(5400, () => {
-        hero.classList.remove('is-intro', 'p1', 'p2', 'p3', 'p4');
-        lenis()?.start?.();
-      }),
+      at(5400, release),
     ];
+    // On a touch screen the intro never holds a finger back: the first touch plays what's left of it at once (the
+    // beats overlap and land within about 1.3 s) and frees the page to scroll straight away (.is-free). With a mouse
+    // it plays through, as umano's does.
+    const hurry = () => {
+      if (!hero.classList.contains('is-intro')) return;
+      timers.forEach(clearTimeout);
+      hero.classList.add('p1', 'p2', 'p3', 'p4', 'is-free');
+      setAppOn(true);
+      setWordsOn(true);
+      lenis()?.start?.();
+      timers.push(at(1500, release));
+    };
+    window.addEventListener('touchstart', hurry, { passive: true, once: true });
     return () => {
       cancelAnimationFrame(raf);
       timers.forEach(clearTimeout);
+      window.removeEventListener('touchstart', hurry);
       lenis()?.start?.();
     };
   }, []);
 
+  // whether the hero is on screen: the app's screens and the subhead's word only move on while it is
+  const [heroOn, setHeroOn] = useState(true);
+  useEffect(() => {
+    const hero = heroRef.current;
+    if (!hero) return;
+    const io = new IntersectionObserver(([e]) => setHeroOn(e.isIntersecting));
+    io.observe(hero);
+    return () => io.disconnect();
+  }, []);
+
   // the app inside the card loops through its screens
   useEffect(() => {
-    if (!appOn) return;
+    if (!appOn || !heroOn) return;
     const id = window.setInterval(() => setScreen((i) => (i + 1) % 4), SCREEN_MS);
     return () => clearInterval(id);
-  }, [appOn]);
+  }, [appOn, heroOn]);
 
-  // scrolling: the hero becomes an inset card, the phone tilts back and lags the page
+  // scrolling: the hero becomes an inset card, the phone tilts back and lags the page. Only while the hero is on
+  // screen or nearly (watched, so nothing is read on a scroll event further down the page), and each style is
+  // written only when it changes: the inset is a layout change, and it settles after the first 150 px.
   useEffect(() => {
     const hero = heroRef.current, stage = stageRef.current;
     if (!hero || !stage) return;
-    let raf = 0;
+    const narrow = window.matchMedia('(max-width: 768px)');
+    let raf = 0, near = true, lastR = -1, lastT = '', lastO = '';
     const update = () => {
       raf = 0;
-      const y = window.scrollY, r = Math.min(1, y / 150), phone = window.innerWidth <= 768;
-      hero.style.marginLeft = hero.style.marginRight = `${r * 10}px`;
-      hero.style.borderBottomLeftRadius = hero.style.borderBottomRightRadius = `${r * 42}px`;
-      stage.style.transformOrigin = phone ? '50% 100%' : '50% 40%';
-      stage.style.transform = `perspective(1100px) rotateX(${phone ? 0 : Math.min(7, y * 0.018)}deg) translateY(${phone ? y * 0.1 : y * 0.28}px)`;
+      const y = window.scrollY, r = Math.min(1, y / 150), phone = narrow.matches;
+      if (r !== lastR) {
+        lastR = r;
+        hero.style.marginLeft = hero.style.marginRight = `${r * 10}px`;
+        hero.style.borderBottomLeftRadius = hero.style.borderBottomRightRadius = `${r * 42}px`;
+      }
+      const o = phone ? '50% 100%' : '50% 40%';
+      const t = `perspective(1100px) rotateX(${phone ? 0 : Math.min(7, y * 0.018)}deg) translateY(${phone ? y * 0.1 : y * 0.28}px)`;
+      if (o !== lastO) { lastO = o; stage.style.transformOrigin = o; }
+      if (t !== lastT) { lastT = t; stage.style.transform = t; }
     };
-    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    const onScroll = () => { if (near && !raf) raf = requestAnimationFrame(update); };
+    const onResize = () => { if (!raf) raf = requestAnimationFrame(update); };
+    const io = new IntersectionObserver(([e]) => { near = e.isIntersecting; onScroll(); }, { rootMargin: '50% 0px' });
+    io.observe(hero);
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); cancelAnimationFrame(raf); };
+    window.addEventListener('resize', onResize);
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onResize); cancelAnimationFrame(raf); io.disconnect(); };
   }, []);
 
   return (
@@ -115,7 +152,7 @@ export function CafeHero() {
           <span className="ch-row">{mask('Start', 220)} {mask('brewing.', 320)}</span>
         </h1>
         <p className="ch-sub">
-          Order your <RotatingWord on={wordsOn} /> from every supplier, in one tap.
+          Order your <RotatingWord on={wordsOn && heroOn} /> from every supplier, in one tap.
         </p>
       </div>
 

@@ -29,6 +29,24 @@ const PIN_DELAYS: Record<string, number> = {
 
 const MASTER_W = 2752;
 const MASTER_H = 1536;
+// On a narrow screen (a phone) 100% frames the band the clusters sit in, Gurugram to Noida, rather than the whole
+// sheet, so the city reads larger; and the pins shrink to their growth figure until you zoom in or pick one.
+const NARROW = 520;
+const BAND_W = 2150;
+const BAND_HOME = { x: 1527, y: 760 };
+const SHEET_HOME = { x: MASTER_W / 2, y: MASTER_H / 2 };
+const COMPACT_BELOW = 1.6;
+
+// The view for a zoom and centre: the frame at 100% (baseW × the sheet's height) over the zoom, cut to the viewport's
+// aspect, and kept on the sheet where it fits (centred where it's larger than the sheet).
+function frameOf(z: number, c: { x: number; y: number }, aspect: number, baseW: number) {
+  const k = Math.max(1, z);
+  let w = baseW / k, h = MASTER_H / k;
+  if (w / h > aspect) h = w / aspect; else w = h * aspect;
+  const cx = w >= MASTER_W ? MASTER_W / 2 : Math.min(MASTER_W - w / 2, Math.max(w / 2, c.x));
+  const cy = h >= MASTER_H ? MASTER_H / 2 : Math.min(MASTER_H - h / 2, Math.max(h / 2, c.y));
+  return { x: cx - w / 2, y: cy - h / 2, w, h };
+}
 
 // 9 Cluster Pins matching exact geographic coordinates in 2752x1536 master resolution
 const CLUSTERS: ClusterPin[] = [
@@ -219,6 +237,26 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
   const [hasInteracted, setHasInteracted] = useState<boolean>(false);
 
   const viewportRef = useRef<HTMLDivElement>(null);
+  // The viewport's size. Where the section doesn't pin (980px and under) the view is cut to the viewport's shape, so
+  // each pin (placed as a share of the viewport) sits on its place on the map at a phone's or tablet's aspect; the
+  // pinned desktop stage keeps the sheet's own aspect, as it was designed. A narrow viewport also frames the
+  // clusters' band, and its pins go compact.
+  const [vp, setVp] = useState<{ w: number; h: number; fit: boolean }>({ w: 0, h: 0, fit: false });
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setVp({ w: el.clientWidth, h: el.clientHeight, fit: window.innerWidth <= 980 }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const narrow = vp.fit && vp.w > 0 && vp.w < NARROW;
+  const aspect = vp.fit && vp.w && vp.h ? vp.w / vp.h : MASTER_W / MASTER_H;
+  const geoRef = useRef({ aspect, baseW: MASTER_W, home: SHEET_HOME });
+  geoRef.current = { aspect, baseW: narrow ? BAND_W : MASTER_W, home: narrow ? BAND_HOME : SHEET_HOME };
+  // a touch is the page's to scroll until it moves sideways; only then does it pan the map
+  const [coarse, setCoarse] = useState(false);
+  useEffect(() => { setCoarse(matchMedia('(hover: none), (pointer: coarse)').matches); }, []);
+  const touchPanRef = useRef(false);
   const dragStartRef = useRef<{
     clientX: number;
     clientY: number;
@@ -244,9 +282,10 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
       const t = Math.min(1, Math.max(0, (u - 0.05) / 0.75)), e = t * t * (3 - 2 * t);
       const z = +(Z0 + (1 - Z0) * e).toFixed(3);
       if (Math.abs(z - zoomRef.current) < 0.004) return;
+      const home = geoRef.current.home;
       setIsTransitioning(false);
       setZoom(z);
-      setCenter({ x: FOCUS.x + (MASTER_W / 2 - FOCUS.x) * e, y: FOCUS.y + (MASTER_H / 2 - FOCUS.y) * e });
+      setCenter({ x: FOCUS.x + (home.x - FOCUS.x) * e, y: FOCUS.y + (home.y - FOCUS.y) * e });
     });
   }, [listen]);
 
@@ -259,26 +298,11 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
     return () => clearInterval(interval);
   }, [isPlaying]);
 
-  // Compute Current ViewBox (Clamped to map perimeter)
-  const viewBox = useMemo(() => {
-    const curZoom = Math.max(1.0, zoom);
-    const vbW = MASTER_W / curZoom;
-    const vbH = MASTER_H / curZoom;
-
-    // Center boundary clamping
-    const minCenterX = vbW / 2;
-    const maxCenterX = MASTER_W - vbW / 2;
-    const minCenterY = vbH / 2;
-    const maxCenterY = MASTER_H - vbH / 2;
-
-    const clampedX = Math.min(maxCenterX, Math.max(minCenterX, center.x));
-    const clampedY = Math.min(maxCenterY, Math.max(minCenterY, center.y));
-
-    const vbX = clampedX - vbW / 2;
-    const vbY = clampedY - vbH / 2;
-
-    return { x: vbX, y: vbY, w: vbW, h: vbH };
-  }, [zoom, center]);
+  // Compute Current ViewBox (cut to the viewport's shape, clamped to the map's perimeter)
+  const baseW = narrow ? BAND_W : MASTER_W;
+  const viewBox = useMemo(() => frameOf(zoom, center, aspect, baseW), [zoom, center, aspect, baseW]);
+  const viewBoxRef = useRef(viewBox);
+  viewBoxRef.current = viewBox;
 
   // ─── Native Wheel Zoom Handler (Centered on Cursor) ───
   useEffect(() => {
@@ -296,16 +320,12 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
       const cursorNormY = (e.clientY - rect.top) / rect.height;
 
       const prevZoom = zoomRef.current;
-      const prevCenter = centerRef.current;
-
-      const prevVbW = MASTER_W / prevZoom;
-      const prevVbH = MASTER_H / prevZoom;
-      const prevVbX = prevCenter.x - prevVbW / 2;
-      const prevVbY = prevCenter.y - prevVbH / 2;
+      const { aspect: A, baseW: BW, home } = geoRef.current;
+      const prev = frameOf(prevZoom, centerRef.current, A, BW);
 
       // Coordinate on SVG map currently under mouse cursor
-      const cursorMapX = prevVbX + cursorNormX * prevVbW;
-      const cursorMapY = prevVbY + cursorNormY * prevVbH;
+      const cursorMapX = prev.x + cursorNormX * prev.w;
+      const cursorMapY = prev.y + cursorNormY * prev.h;
 
       const delta = -e.deltaY;
       const factor = delta > 0 ? 1.15 : 0.86;
@@ -318,12 +338,11 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
 
       if (newZoom <= 1.02) {
         setZoom(1.0);
-        setCenter({ x: MASTER_W / 2, y: MASTER_H / 2 });
+        setCenter(home);
         return;
       }
 
-      const newVbW = MASTER_W / newZoom;
-      const newVbH = MASTER_H / newZoom;
+      const { w: newVbW, h: newVbH } = frameOf(newZoom, home, A, BW);
 
       // Calculate new center such that (cursorMapX, cursorMapY) remains under cursor
       const newCenterX = cursorMapX + (0.5 - cursorNormX) * newVbW;
@@ -342,21 +361,26 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
     if ((e.target as HTMLElement).closest('.ddm-ctrl-btn, .ddm-pill-btn, .ddm-pin-badge, button')) {
       return;
     }
+    const touch = e.pointerType !== 'mouse';
 
     hoveredClusterRef.current = null;
-    if (selectedCluster) {
+    // a touch may only be the start of a scroll: it takes over (and lets go of a picked pin) once it pans
+    if (selectedCluster && !touch) {
       setSelectedCluster(null);
     }
 
     setIsDragging(true);
     setIsTransitioning(false);
-    setHasInteracted(true);
+    touchPanRef.current = false;
+    if (!touch) setHasInteracted(true);
 
+    // from the view as drawn (it may sit clamped away from the stored centre)
+    const vb = viewBoxRef.current;
     dragStartRef.current = {
       clientX: e.clientX,
       clientY: e.clientY,
-      centerX: center.x,
-      centerY: center.y,
+      centerX: vb.x + vb.w / 2,
+      centerY: vb.y + vb.h / 2,
     };
 
     try {
@@ -372,12 +396,18 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
       const dx = e.clientX - dragStartRef.current.clientX;
       const dy = e.clientY - dragStartRef.current.clientY;
 
-      const curVbW = MASTER_W / zoomRef.current;
-      const curVbH = MASTER_H / zoomRef.current;
+      // a touch pans once it has clearly gone sideways (an up-and-down one is the page's, and is cancelled)
+      if (e.pointerType !== 'mouse' && !touchPanRef.current) {
+        if (Math.abs(dx) < 10) return;
+        touchPanRef.current = true;
+        if (selectedCluster) setSelectedCluster(null);
+        setHasInteracted(true);
+      }
 
       // Convert screen pixel delta to SVG map unit delta
-      const svgDx = (dx / rect.width) * curVbW;
-      const svgDy = (dy / rect.height) * curVbH;
+      const vb = viewBoxRef.current;
+      const svgDx = (dx / rect.width) * vb.w;
+      const svgDy = (dy / rect.height) * vb.h;
 
       setCenter({
         x: dragStartRef.current.centerX - svgDx,
@@ -385,6 +415,9 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
       });
       return;
     }
+
+    // the tilt follows a mouse; a finger has nothing to hover with
+    if (e.pointerType !== 'mouse') return;
 
     // Freeze 3D perspective tilt when hovering over a pin badge for rock-solid stability
     if (hoveredClusterRef.current) return;
@@ -403,6 +436,7 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isDragging) {
       setIsDragging(false);
+      touchPanRef.current = false;
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {}
@@ -422,20 +456,15 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
 
     if (zoom > 1.25) {
       setZoom(1.0);
-      setCenter({ x: MASTER_W / 2, y: MASTER_H / 2 });
+      setCenter(geoRef.current.home);
     } else {
       const rect = viewportRef.current?.getBoundingClientRect();
       if (!rect) return;
       const cursorNormX = (e.clientX - rect.left) / rect.width;
       const cursorNormY = (e.clientY - rect.top) / rect.height;
 
-      const curVbW = MASTER_W / zoom;
-      const curVbH = MASTER_H / zoom;
-      const curVbX = center.x - curVbW / 2;
-      const curVbY = center.y - curVbH / 2;
-
-      const targetX = curVbX + cursorNormX * curVbW;
-      const targetY = curVbY + cursorNormY * curVbH;
+      const targetX = viewBox.x + cursorNormX * viewBox.w;
+      const targetY = viewBox.y + cursorNormY * viewBox.h;
 
       setZoom(1.85);
       setCenter({ x: targetX, y: targetY });
@@ -454,7 +483,7 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
     setIsTransitioning(true);
     setZoom((prev) => {
       const n = Math.max(1.0, +(prev - 0.35).toFixed(2));
-      if (n <= 1.05) setCenter({ x: MASTER_W / 2, y: MASTER_H / 2 });
+      if (n <= 1.05) setCenter(geoRef.current.home);
       return n;
     });
   };
@@ -464,7 +493,7 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
     setIsTransitioning(true);
     setSelectedCluster(null);
     setZoom(1.0);
-    setCenter({ x: MASTER_W / 2, y: MASTER_H / 2 });
+    setCenter(geoRef.current.home);
     setTilt({ x: 0, y: 0 });
   };
 
@@ -477,7 +506,7 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
     if (selectedCluster === c.id) {
       setSelectedCluster(null);
       setZoom(1.0);
-      setCenter({ x: MASTER_W / 2, y: MASTER_H / 2 });
+      setCenter(geoRef.current.home);
     } else {
       setSelectedCluster(c.id);
       setZoom(1.85);
@@ -544,6 +573,7 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
           onPointerLeave={handlePointerLeave}
           onDoubleClick={handleDoubleClick}
         >
@@ -567,151 +597,15 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
               preserveAspectRatio="xMidYMid meet"
               aria-hidden="true"
             >
-              <defs>
-                <filter id="route-glow-hd" x="-20%" y="-20%" width="140%" height="140%">
-                  <feGaussianBlur stdDeviation="3.5" result="blur" />
-                  <feComposite in="SourceGraphic" in2="blur" operator="over" />
-                </filter>
-                <radialGradient id="hub-heat-gradient" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#6B33D3" stopOpacity="0.32" />
-                  <stop offset="60%" stopColor="#8B5CF6" stopOpacity="0.12" />
-                  <stop offset="100%" stopColor="#C4B5FD" stopOpacity="0.0" />
-                </radialGradient>
-              </defs>
-
-              {/* Master 2752x1536 3D Extruded Cutout Image */}
-              <image
-                href="/brand/delhi-demand-map-3d-cutout.png"
-                width={MASTER_W}
-                height={MASTER_H}
-                preserveAspectRatio="xMidYMid meet"
-              />
-
-              {/* ─── Level 1: Vector Arterial Highways & Expressway Rings (Always Razor Sharp) ─── */}
-              <g className="ddm-vector-expressways" opacity="0.65">
-                {/* Outer Ring Road Corridor */}
-                <ellipse cx="1580" cy="740" rx="440" ry="240" fill="none" stroke="#6B33D3" strokeWidth="2.8" strokeDasharray="9 6" />
-                {/* Inner Ring Road Corridor */}
-                <ellipse cx="1600" cy="670" rx="270" ry="150" fill="none" stroke="#6B33D3" strokeWidth="3.2" />
-                {/* Connaught Place Radial Cones */}
-                <circle cx="1651" cy="614" r="34" fill="none" stroke="#6B33D3" strokeWidth="2.8" />
-                <circle cx="1651" cy="614" r="68" fill="none" stroke="#8B5CF6" strokeWidth="2.2" strokeDasharray="6 4" />
-                <circle cx="1651" cy="614" r="6" fill="#6B33D3" />
-                {/* DND Flyway across Yamuna */}
-                <path d="M 1926 829 Q 2174 814 2422 799" fill="none" stroke="#7C3AED" strokeWidth="3.2" strokeDasharray="7 5" />
-                {/* Delhi-Gurgaon Expressway (NH-48) */}
-                <path d="M 1651 614 Q 1142 890 633 1167" fill="none" stroke="#6B33D3" strokeWidth="3.4" strokeDasharray="8 5" />
-                {/* Barapullah Elevated */}
-                <path d="M 1480 750 Q 1700 780 1926 829" fill="none" stroke="#8B5CF6" strokeWidth="2.8" />
-              </g>
-
-              {/* ─── Level 2: Supply Network Corridors & Animated Flowing Particles ─── */}
-              <g className="ddm-vector-routes">
-                {NETWORK_ROUTES.map((r, i) => {
-                  const isRouteActive = selectedCluster && (r.from === selectedCluster || r.to === selectedCluster);
-                  return (
-                    <g key={r.id}>
-                      <path
-                        d={r.path}
-                        fill="none"
-                        stroke={isRouteActive ? '#6B33D3' : 'rgba(107, 51, 211, 0.4)'}
-                        strokeWidth={isRouteActive ? '4.2' : '2.4'}
-                        strokeDasharray={isRouteActive ? 'none' : '5 4'}
-                      />
-                      <circle r={isRouteActive ? '6' : '4.5'} fill="#6B33D3" filter="url(#route-glow-hd)">
-                        <animateMotion
-                          path={r.path}
-                          dur={`${3.2 + (i % 3) * 0.8}s`}
-                          repeatCount="indefinite"
-                        />
-                      </circle>
-                    </g>
-                  );
-                })}
-              </g>
-
-              {/* ─── Level 3: Individual Active Café Telemetry Nodes (Emerge on Zoom) ─── */}
-              <g className="ddm-cafe-nodes" opacity={zoom > 1.25 ? 0.95 : 0.65}>
-                {CAFE_MICRO_NODES.map((node, idx) => (
-                  <g key={`cafe-${idx}`}>
-                    <circle cx={node.cx} cy={node.cy} r={node.r * 1.8} fill="#6B33D3" opacity="0.18" />
-                    <circle cx={node.cx} cy={node.cy} r={node.r} fill="#6B33D3" />
-                    <circle cx={node.cx} cy={node.cy} r={node.r * 0.45} fill="#ffffff" />
-                  </g>
-                ))}
-              </g>
-
-              {/* ─── Level 4: Progressive Street & Landmark Typography (Crisp Vector Text) ─── */}
-              <g
-                className="ddm-street-typography"
-                opacity={zoom > 1.25 ? 1.0 : 0.75}
-                style={{ transition: 'opacity 0.25s ease' }}
-              >
-                {/* Connaught Place */}
-                <text x="1651" y="568" fill="#4C1D95" fontSize="17" fontWeight="800" textAnchor="middle" letterSpacing="1.2">
-                  CONNAUGHT PLACE
-                </text>
-                <text x="1651" y="588" fill="#6B33D3" fontSize="11" fontWeight="700" textAnchor="middle">
-                  Rajiv Chowk · Inner Circle · 38 Cafés
-                </text>
-
-                {/* Ring Road Labels */}
-                <text x="1280" y="728" fill="#64748B" fontSize="12" fontWeight="700" transform="rotate(-14, 1280, 728)">
-                  Ring Road (M.G. Marg)
-                </text>
-                <text x="1600" y="750" fill="#6B33D3" fontSize="11" fontWeight="600" transform="rotate(7, 1600, 750)">
-                  Barapullah Elevated Corridor
-                </text>
-                <text x="1250" y="930" fill="#64748B" fontSize="11.5" fontWeight="700" transform="rotate(-18, 1250, 930)">
-                  Outer Ring Road
-                </text>
-
-                {/* Hauz Khas */}
-                <text x="1321" y="842" fill="#1E293B" fontSize="13.5" fontWeight="750" textAnchor="middle">
-                  Hauz Khas Village
-                </text>
-                <text x="1321" y="858" fill="#6B33D3" fontSize="10.5" fontWeight="600" textAnchor="middle">
-                  Aurobindo Marg · 31 Cafés
-                </text>
-
-                {/* Gurugram Cyber City */}
-                <text x="633" y="1215" fill="#4C1D95" fontSize="16" fontWeight="800" textAnchor="middle" letterSpacing="1">
-                  DLF CYBER CITY
-                </text>
-                <text x="633" y="1233" fill="#6B33D3" fontSize="11" fontWeight="700" textAnchor="middle">
-                  Cyber Hub · NH-48 Direct · 46 Cafés
-                </text>
-
-                {/* Saket */}
-                <text x="1651" y="1120" fill="#1E293B" fontSize="13" fontWeight="750" textAnchor="middle">
-                  Select Citywalk · Saket
-                </text>
-                <text x="1651" y="1135" fill="#6B33D3" fontSize="10" fontWeight="600" textAnchor="middle">
-                  Press Enclave Marg · 26 Cafés
-                </text>
-
-                {/* Vasant Kunj */}
-                <text x="936" y="1090" fill="#1E293B" fontSize="12.5" fontWeight="750" textAnchor="middle">
-                  Vasant Kunj Spine
-                </text>
-                <text x="936" y="1105" fill="#6B33D3" fontSize="10" fontWeight="600" textAnchor="middle">
-                  Nelson Mandela Marg
-                </text>
-
-                {/* Noida Sector 18 */}
-                <text x="2422" y="845" fill="#1E293B" fontSize="13" fontWeight="750" textAnchor="middle">
-                  Noida Sector 18 & Film City
-                </text>
-                <text x="2422" y="860" fill="#6B33D3" fontSize="10" fontWeight="600" textAnchor="middle">
-                  DND Corridor · 24 Cafés
-                </text>
-              </g>
+              <MapArt selected={selectedCluster} zoomedIn={zoom > 1.25} />
             </svg>
 
             {/* ─── Synchronized Screen-Space Hovering Little Cards (Zero Blur, Constant Crisp Size) ─── */}
             <div className="ddm-pins-layer" aria-label="Geographic demand cluster pins">
               {CLUSTERS.map((c) => {
                 const isSelected = selectedCluster === c.id;
+                // zoomed out on a phone, a pin is its growth figure; its name shows zoomed in, or once picked
+                const isCompact = narrow && zoom < COMPACT_BELOW && !isSelected;
 
                 // Project SVG map coordinates (0..2752, 0..1536) directly into screen viewport percentage
                 const screenX = ((c.x - viewBox.x) / viewBox.w) * 100;
@@ -728,8 +622,10 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
                       top: `${screenY.toFixed(2)}%`,
                       opacity: isVisible ? 1 : 0,
                       pointerEvents: isVisible ? 'auto' : 'none',
-                    }}
-                    className={`ddm-pin-wrapper ${isSelected ? 'is-selected' : ''}`}
+                      // a phone drops the pins in one after another as the card assembles (brand-features.css)
+                      '--pin-dm': PIN_DELAYS[c.id] ?? 0.15,
+                    } as React.CSSProperties}
+                    className={`ddm-pin-wrapper ${isSelected ? 'is-selected' : ''}${isCompact ? ' is-compact' : ''}`}
                     onMouseEnter={() => {
                       hoveredClusterRef.current = c.id;
                       setHoveredCluster(c.id);
@@ -800,7 +696,7 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
                 <path d="M4 10a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1z" />
               </svg>
             </button>
-            {(zoom > 1.05 || center.x !== MASTER_W / 2 || center.y !== MASTER_H / 2 || selectedCluster !== null) && (
+            {(zoom > 1.05 || center.x !== geoRef.current.home.x || center.y !== geoRef.current.home.y || selectedCluster !== null) && (
               <button
                 type="button"
                 className="ddm-ctrl-btn ddm-ctrl-reset"
@@ -821,7 +717,7 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
 
           {/* ─── Interactive Navigation Hint ─── */}
           <div className={`ddm-map-hint ${hasInteracted ? 'is-faded' : ''}`}>
-            <span>Drag to pan · Pinch to zoom · Click pins to focus</span>
+            <span>{coarse ? 'Tap a pin to focus · swipe across to pan' : 'Drag to pan · Pinch to zoom · Click pins to focus'}</span>
           </div>
         </div>
 
@@ -910,5 +806,155 @@ export function DelhiDemandMap3D({ listen }: Props = {}) {
     </div>
   );
 }
+
+
+// The map's artwork: the 3D sheet, its roads, routes, café nodes and street names. It changes only with the picked
+// cluster and whether the view is zoomed in, so the scroll camera (which moves the viewBox every frame) doesn't
+// rebuild it: a frame re-renders the viewBox and the nine pins, not two hundred SVG elements.
+const MapArt = React.memo(function MapArt({ selected, zoomedIn }: { selected: string | null; zoomedIn: boolean }) {
+  return (
+    <>
+      <defs>
+        <filter id="route-glow-hd" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="3.5" result="blur" />
+          <feComposite in="SourceGraphic" in2="blur" operator="over" />
+        </filter>
+        <radialGradient id="hub-heat-gradient" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#6B33D3" stopOpacity="0.32" />
+          <stop offset="60%" stopColor="#8B5CF6" stopOpacity="0.12" />
+          <stop offset="100%" stopColor="#C4B5FD" stopOpacity="0.0" />
+        </radialGradient>
+      </defs>
+
+      {/* Master 2752x1536 3D Extruded Cutout Image */}
+      <image
+        href="/brand/delhi-demand-map-3d-cutout.png"
+        width={MASTER_W}
+        height={MASTER_H}
+        preserveAspectRatio="xMidYMid meet"
+      />
+
+      {/* ─── Level 1: Vector Arterial Highways & Expressway Rings (Always Razor Sharp) ─── */}
+      <g className="ddm-vector-expressways" opacity="0.65">
+        {/* Outer Ring Road Corridor */}
+        <ellipse cx="1580" cy="740" rx="440" ry="240" fill="none" stroke="#6B33D3" strokeWidth="2.8" strokeDasharray="9 6" />
+        {/* Inner Ring Road Corridor */}
+        <ellipse cx="1600" cy="670" rx="270" ry="150" fill="none" stroke="#6B33D3" strokeWidth="3.2" />
+        {/* Connaught Place Radial Cones */}
+        <circle cx="1651" cy="614" r="34" fill="none" stroke="#6B33D3" strokeWidth="2.8" />
+        <circle cx="1651" cy="614" r="68" fill="none" stroke="#8B5CF6" strokeWidth="2.2" strokeDasharray="6 4" />
+        <circle cx="1651" cy="614" r="6" fill="#6B33D3" />
+        {/* DND Flyway across Yamuna */}
+        <path d="M 1926 829 Q 2174 814 2422 799" fill="none" stroke="#7C3AED" strokeWidth="3.2" strokeDasharray="7 5" />
+        {/* Delhi-Gurgaon Expressway (NH-48) */}
+        <path d="M 1651 614 Q 1142 890 633 1167" fill="none" stroke="#6B33D3" strokeWidth="3.4" strokeDasharray="8 5" />
+        {/* Barapullah Elevated */}
+        <path d="M 1480 750 Q 1700 780 1926 829" fill="none" stroke="#8B5CF6" strokeWidth="2.8" />
+      </g>
+
+      {/* ─── Level 2: Supply Network Corridors & Animated Flowing Particles ─── */}
+      <g className="ddm-vector-routes">
+        {NETWORK_ROUTES.map((r, i) => {
+          const isRouteActive = selected && (r.from === selected || r.to === selected);
+          return (
+            <g key={r.id}>
+              <path
+                d={r.path}
+                fill="none"
+                stroke={isRouteActive ? '#6B33D3' : 'rgba(107, 51, 211, 0.4)'}
+                strokeWidth={isRouteActive ? '4.2' : '2.4'}
+                strokeDasharray={isRouteActive ? 'none' : '5 4'}
+              />
+              <circle r={isRouteActive ? '6' : '4.5'} fill="#6B33D3" filter="url(#route-glow-hd)">
+                <animateMotion
+                  path={r.path}
+                  dur={`${3.2 + (i % 3) * 0.8}s`}
+                  repeatCount="indefinite"
+                />
+              </circle>
+            </g>
+          );
+        })}
+      </g>
+
+      {/* ─── Level 3: Individual Active Café Telemetry Nodes (Emerge on Zoom) ─── */}
+      <g className="ddm-cafe-nodes" opacity={zoomedIn ? 0.95 : 0.65}>
+        {CAFE_MICRO_NODES.map((node, idx) => (
+          <g key={`cafe-${idx}`}>
+            <circle cx={node.cx} cy={node.cy} r={node.r * 1.8} fill="#6B33D3" opacity="0.18" />
+            <circle cx={node.cx} cy={node.cy} r={node.r} fill="#6B33D3" />
+            <circle cx={node.cx} cy={node.cy} r={node.r * 0.45} fill="#ffffff" />
+          </g>
+        ))}
+      </g>
+
+      {/* ─── Level 4: Progressive Street & Landmark Typography (Crisp Vector Text) ─── */}
+      <g
+        className="ddm-street-typography"
+        opacity={zoomedIn ? 1.0 : 0.75}
+        style={{ transition: 'opacity 0.25s ease' }}
+      >
+        {/* Connaught Place */}
+        <text x="1651" y="568" fill="#4C1D95" fontSize="17" fontWeight="800" textAnchor="middle" letterSpacing="1.2">
+          CONNAUGHT PLACE
+        </text>
+        <text x="1651" y="588" fill="#6B33D3" fontSize="11" fontWeight="700" textAnchor="middle">
+          Rajiv Chowk · Inner Circle · 38 Cafés
+        </text>
+
+        {/* Ring Road Labels */}
+        <text x="1280" y="728" fill="#64748B" fontSize="12" fontWeight="700" transform="rotate(-14, 1280, 728)">
+          Ring Road (M.G. Marg)
+        </text>
+        <text x="1600" y="750" fill="#6B33D3" fontSize="11" fontWeight="600" transform="rotate(7, 1600, 750)">
+          Barapullah Elevated Corridor
+        </text>
+        <text x="1250" y="930" fill="#64748B" fontSize="11.5" fontWeight="700" transform="rotate(-18, 1250, 930)">
+          Outer Ring Road
+        </text>
+
+        {/* Hauz Khas */}
+        <text x="1321" y="842" fill="#1E293B" fontSize="13.5" fontWeight="750" textAnchor="middle">
+          Hauz Khas Village
+        </text>
+        <text x="1321" y="858" fill="#6B33D3" fontSize="10.5" fontWeight="600" textAnchor="middle">
+          Aurobindo Marg · 31 Cafés
+        </text>
+
+        {/* Gurugram Cyber City */}
+        <text x="633" y="1215" fill="#4C1D95" fontSize="16" fontWeight="800" textAnchor="middle" letterSpacing="1">
+          DLF CYBER CITY
+        </text>
+        <text x="633" y="1233" fill="#6B33D3" fontSize="11" fontWeight="700" textAnchor="middle">
+          Cyber Hub · NH-48 Direct · 46 Cafés
+        </text>
+
+        {/* Saket */}
+        <text x="1651" y="1120" fill="#1E293B" fontSize="13" fontWeight="750" textAnchor="middle">
+          Select Citywalk · Saket
+        </text>
+        <text x="1651" y="1135" fill="#6B33D3" fontSize="10" fontWeight="600" textAnchor="middle">
+          Press Enclave Marg · 26 Cafés
+        </text>
+
+        {/* Vasant Kunj */}
+        <text x="936" y="1090" fill="#1E293B" fontSize="12.5" fontWeight="750" textAnchor="middle">
+          Vasant Kunj Spine
+        </text>
+        <text x="936" y="1105" fill="#6B33D3" fontSize="10" fontWeight="600" textAnchor="middle">
+          Nelson Mandela Marg
+        </text>
+
+        {/* Noida Sector 18 */}
+        <text x="2422" y="845" fill="#1E293B" fontSize="13" fontWeight="750" textAnchor="middle">
+          Noida Sector 18 & Film City
+        </text>
+        <text x="2422" y="860" fill="#6B33D3" fontSize="10" fontWeight="600" textAnchor="middle">
+          DND Corridor · 24 Cafés
+        </text>
+      </g>
+    </>
+  );
+});
 
 export default DelhiDemandMap3D;

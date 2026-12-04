@@ -22,10 +22,20 @@
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
 }
-/* the page is held at the top while the hero's intro plays (smooth scroll is paused from CafeHero.tsx too) */
-html:has(#cafe-hero.is-intro), html:has(#cafe-hero.is-intro) body { overflow: hidden; }
-/* a faint film grain over the whole page */
+/* the page is held at the top while the hero's intro plays (smooth scroll is paused from CafeHero.tsx too), unless a
+   touch has hurried it along (.is-free) */
+html:has(#cafe-hero.is-intro:not(.is-free)), html:has(#cafe-hero.is-intro:not(.is-free)) body { overflow: hidden; }
+/* a faint film grain over the whole page (not on phones: at 2% it can't be seen there, and it's one more
+   full-screen layer to blend on every frame) */
 .cafe-grain { position: fixed; inset: 0; z-index: 99996; pointer-events: none; background-image: url(/cafe/noise.png); opacity: .02; }
+@media (max-width: 768px) {
+  .cafe-grain { display: none; }
+}
+/* a part of the page off screen (CafeMotionGate, and CafeBento's cards): every keyframe loop inside it waits */
+.cafe-portal-root [data-off],
+.cafe-portal-root [data-off] *,
+.cafe-portal-root [data-off] *::before,
+.cafe-portal-root [data-off] *::after { animation-play-state: paused !important; }
 
 /* ═════════════════════════════ NAV ═════════════════════════════ */
 .cafe-nav { position: fixed; top: 16px; left: 0; right: 0; z-index: 100; display: flex; justify-content: center; pointer-events: none;
@@ -53,8 +63,14 @@ html:has(#cafe-hero.is-intro), html:has(#cafe-hero.is-intro) body { overflow: hi
 .cafe-nav-cta:focus-visible, .cafe-nav-links a:focus-visible { outline: 2px solid var(--cafe-red); outline-offset: 2px; }
 
 @media (max-width: 768px) {
-  .cafe-nav-pill { justify-content: space-between; gap: 4px; width: min(375px, calc(100vw - 32px)); padding: 0 16px 0 20px; }
+  /* slimmer on a phone (81 px plus its 16 px gap was over a tenth of the screen, over everything) */
+  .cafe-nav-pill { justify-content: space-between; gap: 4px; width: min(375px, calc(100vw - 32px)); height: 66px; padding: 0 13px 0 14px; }
   .cafe-nav-fold { display: none; }
+  .cafe-nav-cta { padding: 10px 18px; font-size: 15px; -webkit-tap-highlight-color: transparent; }
+}
+/* touch: a tap leaves :hover on, so the lift would stick after the tap */
+@media (hover: none) {
+  .cafe-nav-cta:hover, .cafe-btn:hover { transform: none; }
 }
 
 /* ═════════════════════════════ HERO ═════════════════════════════ */
@@ -350,7 +366,11 @@ html:has(#cafe-hero.is-intro), html:has(#cafe-hero.is-intro) body { overflow: hi
 }
 @media (max-width: 600px) {
   .cafe-sec { padding-top: 80px; }
-  .cafe-integ { grid-template-columns: 1fr; }
+  .cafe-lead { font-size: 16px; }
+  /* two to a row, the logo above the name (one to a row, the eight made a long list) */
+  .cafe-integ { grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 32px; }
+  .cafe-integ-tile { flex-direction: column; align-items: flex-start; gap: 12px; padding: 14px; border-radius: 16px; }
+  .cafe-integ-tile img { width: 36px; height: 36px; }
 }
 
 /* ─── the shared footer's animated wordmark (footer.js), in café red on this page ───

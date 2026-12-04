@@ -236,6 +236,25 @@
   background: rgba(255, 255, 255, 0.12) !important;
 }
 
+/* a phone: the portrait film is often pale at the top (a white card, a lilac sky), so while the bar floats over it a
+   soft scrim of the brand's deep purple sits behind it, and the white wordmark always has something to stand on */
+@media (max-width: 760px) {
+  .brd-nav::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -28px;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(37, 20, 72, 0.5) 0%, rgba(37, 20, 72, 0.22) 62%, rgba(37, 20, 72, 0) 100%);
+    opacity: 0;
+    transition: opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .brd-nav.is-transparent.is-over-video::before {
+    opacity: 1;
+  }
+}
+
 /* Over light hero title band */
 .brd-nav.is-transparent.is-over-light .brd-logo-text {
   color: #6B33D3 !important;
@@ -849,10 +868,23 @@
   }
 }
 
+/* a tablet or phone: BRANDS runs edge to edge as on desktop, sized to the screen so no letter is clipped (22.5vw
+   runs a little wider than the screen below about 1080px), and the film overlaps the same quarter of its letters
+   as on desktop (about 0.18em), not a third or more of them */
+@media (max-width: 1080px) {
+  .brd-hero {
+    --brd-brands-fs: 21vw;
+  }
+
+  .brd-film {
+    margin-top: calc(-0.18 * var(--brd-brands-fs));
+  }
+}
+
 @media (max-width: 760px) {
   .brd-band {
     min-height: auto;
-    padding-top: 88px;
+    padding-top: clamp(100px, 13svh, 124px);
   }
 
   .brd-br {
@@ -914,6 +946,13 @@
   .brd-stats dd {
     font-size: 19px;
   }
+}
+
+/* a part of the page off screen (BrandMotionGate marks it): every keyframe loop inside it waits */
+[data-off] *,
+[data-off] *::before,
+[data-off] *::after {
+  animation-play-state: paused !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

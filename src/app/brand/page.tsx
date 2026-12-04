@@ -1,6 +1,7 @@
 'use client';
 
 import { BrandNavbar, BrandHero, BrandDashboard, BrandMoat, BrandCompare, BrandFeatures, BrandBento, BrandClose } from '@/components/brand';
+import { BrandMotionGate } from '@/components/brand/BrandMotionGate';
 import { openContactSalesModal } from '@/components/ContactSalesModal';
 import { G365Footer } from '@/components/landing/G365';
 
@@ -35,6 +36,9 @@ export default function BrandPortalPage() {
 
       {/* ─── 09. Footer: the same animated gradient wordmark as the main site, in brand purple ─── */}
       <G365Footer />
+
+      {/* decorative loops pause while their part of the page is off screen (rendered last: it looks the parts up) */}
+      <BrandMotionGate />
     </>
   );
 }

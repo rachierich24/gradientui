@@ -20,18 +20,20 @@ export function BrandClose({ onStart }: { onStart: () => void }) {
     e.preventDefault();
     if (torchMode !== 'idle') return;
 
-    // Trigger 2-3 second cinematic torch transition
+    // Trigger 2-3 second cinematic torch transition (on a phone a quicker one: the beam is shorter there, and a tap
+    // that waits two and a half seconds for its form feels like it didn't register)
     setTorchMode('activating');
+    const phone = window.matchMedia('(max-width: 768px)').matches;
 
-    // Settle into full torch at 1900ms
+    // Settle into full torch at 1900ms (a phone: 1150ms)
     const t1 = setTimeout(() => {
       setTorchMode('torch');
-    }, 1900);
+    }, phone ? 1150 : 1900);
 
-    // After the transition finishes (at 2400ms), execute button functionality
+    // After the transition finishes (at 2400ms; a phone: 1600ms), execute button functionality
     const t2 = setTimeout(() => {
       onStart();
-    }, 2400);
+    }, phone ? 1600 : 2400);
 
     // Reset back to idle button after 7.5 seconds so user can replay if modal closes
     const t3 = setTimeout(() => {
@@ -61,11 +63,20 @@ export function BrandClose({ onStart }: { onStart: () => void }) {
       if (!rafId) rafId = requestAnimationFrame(updateScroll);
     };
 
+    // measured on scroll only while the section is near (each measuring handler costs a phone a layout per frame)
+    let near = false;
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting === near) return;
+      near = e.isIntersecting;
+      if (near) { window.addEventListener('scroll', onScroll, { passive: true }); window.addEventListener('resize', onScroll); }
+      else { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); }
+      onScroll();
+    }, { rootMargin: '50% 0px' });
+    io.observe(el);
     updateScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
 
     return () => {
+      io.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);

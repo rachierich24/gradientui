@@ -155,17 +155,36 @@
   .is-in .cct-stage { transform: rotate(-3deg); }
   .cct-glow { left: 50%; }
   .cct-qr { display: none; }
+  /* no frosted glass on the lock screen: the notifications slide over it every few seconds, and a blur behind each
+     one is redrawn on every frame of that on a phone; a little more white reads the same on the soft wallpaper */
+  .cct-ping { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255, 255, 255, .92); }
+  .cct-lockbtn { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media (max-width: 600px) {
   .cct-sec { padding-bottom: 32px; }
   .cct-card { --hw: 420px; border-radius: 26px; }
   .cct-copy { padding: 40px 22px 0; }
   .cct-h { font-size: 34px; }
+  /* (balanced, so "now." doesn't end up on a line of its own) */
+  .cct-mask > span { text-wrap: balance; }
   .cct-lead { font-size: 16px; }
-  .cct-store { height: 50px; padding: 0 16px 0 13px; }
-  .cct-store b { font-size: 17px; }
+  /* the two badges side by side, the same width (stacked, they were two different widths) */
+  .cct-stores { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .cct-store { justify-content: center; gap: 8px; height: 50px; padding: 0 10px; -webkit-tap-highlight-color: transparent; }
+  .cct-store svg { width: 21px; height: 21px; }
+  .cct-store small { font-size: 9.5px; }
+  .cct-store b { font-size: 15.5px; white-space: nowrap; }
   .cct-or { margin: 18px 0; }
-  .cct-web-btn { width: 100%; justify-content: center; }
+  .cct-web-btn { width: 100%; justify-content: center; -webkit-tap-highlight-color: transparent; }
+}
+@media (max-width: 380px) {
+  .cct-store { gap: 7px; padding: 0 8px; }
+  .cct-store svg { width: 19px; height: 19px; }
+  .cct-store b { font-size: 14.5px; }
+}
+/* touch: a tap leaves :hover on, so the lift would stick after the tap */
+@media (hover: none) {
+  .cct-store:hover, .cct-web-btn:hover, .cct-web-btn:hover svg { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cct-stage, .cct-qr, .cct-mask > span, .cct-lead, .cct-stores, .cct-or, .cct-web { transition: none !important; }
